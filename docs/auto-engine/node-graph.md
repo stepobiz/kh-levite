@@ -27,18 +27,18 @@ Ogni nodo ha:
 
 Quando la stessa logica deve alimentare due rami distinti dell'albero, si usa un nodo `proxy_mirror`. Il proxy è una foglia che copia `actual_value` dal nodo sorgente e può avere logiche proprie (es. `delay_from_child`).
 
-**Esempio: pompa che segue "linea sale stradali" con delay:**
+**Esempio: pompa che segue "linea zona nord" con delay:**
 
 ```
-[ Linea sale stradali ]  (out_logic_or, nodo logico)
-    ├──► [ EV Auditorium D ]   (out_thermostat)
-    └──► [ EV Auditorium E ]   (out_thermostat)
+[ Linea zona nord ]  (out_logic_or, nodo logico)
+    ├──► [ EV Sala A ]         (out_thermostat)
+    └──► [ EV Sala B ]         (out_thermostat)
 
-[ Pompa Auditorium Stradali ]  (proxy_mirror, source_node_id: linea_sale_stradali, delay_from_child: 10s)
-[ Chiller ]                    (proxy_mirror, source_node_id: linea_sale_stradali)
+[ Pompa Zona Nord ]            (proxy_mirror, source_node_id: linea_zona_nord, delay_from_child: 10s)
+[ Chiller ]                    (proxy_mirror, source_node_id: linea_zona_nord)
 ```
 
-La pompa e il chiller sono proxy_mirror del nodo "Linea sale stradali". La pompa ha un delay di 10 secondi — aspetta che le valvole siano aperte prima di partire.
+La pompa e il chiller sono proxy_mirror del nodo "Linea zona nord". La pompa ha un delay di 10 secondi — aspetta che le valvole siano aperte prima di partire.
 
 ## Esempio impianto completo
 
@@ -46,18 +46,18 @@ La pompa e il chiller sono proxy_mirror del nodo "Linea sale stradali". La pompa
 [ Caldaia ]  (out_logic_or)
     ├──► [ Pompa Terra Chiller ]        (out_logic_or)
     ├──► [ Pompa Terra Radiante ]       (out_logic_or)
-    ├──► [ Linea Stradali Auditorium ]  (out_logic_or, nodo logico is_logical=true)
-    │        ├──► [ EV Auditorium E ]   (out_thermostat)
-    │        │        ├──► [ Termometro Aud E ]   (in_sensor)
-    │        │        └──► [ Setpoint Aud E ]     (node_manual_value_by_url)
-    │        └──► [ EV Auditorium D ]   (out_thermostat)
-    │                 ├──► [ Termometro Aud D ]   (in_sensor)
-    │                 └──► [ Setpoint Aud D ]     (node_manual_value_by_url)
-    └──► [ Pompa Stradale Salette ]     (out_logic_or)
+    ├──► [ Linea Zona Nord ]            (out_logic_or, nodo logico is_logical=true)
+    │        ├──► [ EV Sala B ]         (out_thermostat)
+    │        │        ├──► [ Termometro Sala B ]   (in_sensor)
+    │        │        └──► [ Setpoint Sala B ]   (node_manual_value_by_url)
+    │        └──► [ EV Sala A ]         (out_thermostat)
+    │                 ├──► [ Termometro Sala A ]   (in_sensor)
+    │                 └──► [ Setpoint Sala A ]   (node_manual_value_by_url)
+    └──► [ Pompa Zona Sud ]             (out_logic_or)
 
-Proxy — foglie che puntano al nodo "Linea Stradali Auditorium":
-[ Pompa Auditorium Stradali ]  (proxy_mirror, delay_from_child: 10s)
-[ Chiller Auditorium ]         (proxy_mirror)
+Proxy — foglie che puntano al nodo "Linea Zona Nord":
+[ Pompa Zona Nord ]            (proxy_mirror, delay_from_child: 10s)
+[ Chiller Zona Nord ]          (proxy_mirror)
 ```
 
 ## Caso speciale: dispositivo condiviso tra stagioni
@@ -65,9 +65,9 @@ Proxy — foglie che puntano al nodo "Linea Stradali Auditorium":
 Se un dispositivo fisico deve essere controllato da due logiche distinte (es. pompa in inverno, chiller in estate), si creano **due nodi distinti** con `is_logical = false` entrambi mappati sullo stesso component IoT da Sync:
 
 ```
-[ Pompa ]   ──►  [ EV Aud E — INV ]  ──┐
+[ Pompa ]   ──►  [ EV Sala B — INV ]  ──┐
                                         ├──► stesso component IoT
-[ Chiller ] ──►  [ EV Aud E — EST ]  ──┘
+[ Chiller ] ──►  [ EV Sala B — EST ]  ──┘
 ```
 
 ## desired_value vs actual_value

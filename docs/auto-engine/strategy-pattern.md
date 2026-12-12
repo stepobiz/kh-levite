@@ -67,7 +67,7 @@ Legge valore da URL esterno ad ogni ciclo. **Attributo richiesto:** `setpoint_ur
 
 Copia `actual_value` dal nodo sorgente. Può avere `delay_from_child`. **Attributo richiesto:** `source_node_id`.
 
-**Caso d'uso:** pompa che copia lo stato di "linea sale stradali" ma parte 10 secondi dopo (delay_from_child = 10).
+**Caso d'uso:** pompa che copia lo stato di "linea zona nord" ma parte 10 secondi dopo (delay_from_child = 10).
 
 | Metodo | Comportamento |
 | --- | --- |

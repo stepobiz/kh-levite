@@ -191,7 +191,6 @@ async function main() {
   const attributeTypes: { code: string; description?: string; dataType: string; options?: string; parentCode?: string }[] = [
     { code: 'delay_from_child',      description: 'Ritarda l\'avvio del padre almeno dopo N secondi che il figlio è aperto (in secondi)', dataType: 'number' },
     { code: 'source_node_id',        description: 'Attributo per nodi di tipo proxy. Indica il nodo da cui copiare i valori.',            dataType: 'auen_node' },
-    { code: 'id_auditorium_of_mbs',  description: 'Id dell\'auditorium da interrogare su MBS',                                            dataType: 'number' },
     { code: 'hysteresis',            description: 'Isteresi del termostato in gradi. Default: 0.5',                                       dataType: 'number' },
     { code: 'evaluate_on_desired',   description: 'Se attivo, il relè calcola il proprio valore dallo stato desiderato della sorgente o dei figli invece che da quello attuale (non attende che abbiano applicato i propri ritardi). Indipendente da delay_from_child. Default: no', dataType: 'boolean' },
     { code: 'setpoint_url',          description: 'URL da cui recuperare il valore setpoint (node_manual_value_by_url)',                  dataType: 'text' },

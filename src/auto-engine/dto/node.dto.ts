@@ -20,7 +20,7 @@ export class NodeDto {
   @ApiPropertyOptional()
   id?: number;
 
-  @ApiProperty({ description: 'Unique readable code (e.g. pompa_stradale_auditorium)' })
+  @ApiProperty({ description: 'Unique readable code (e.g. pump_zone_north)' })
   @IsOptional()
   @IsString()
   code?: string;
