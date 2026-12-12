@@ -54,7 +54,7 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | POST | `/api/auen/tags` | `TagDto` | Crea tag |
 | DELETE | `/api/auen/tags/:id` | — | Elimina tag e le sue associazioni ai nodi. 404 se inesistente |
 | GET | `/api/auen/nodes/:id/tags` | — | Lista tag del nodo |
-| PUT | `/api/auen/nodes/:id/tags/:tagId` | — | Aggiunge tag al nodo (upsert) |
+| PUT | `/api/auen/nodes/:id/tags/:tagId` | — | Aggiunge tag al nodo (upsert). 404 `Node {id} not found` se nodo inesistente, 404 `Tag {tagId} not found` se tag inesistente |
 | DELETE | `/api/auen/nodes/:id/tags/:tagId` | — | Rimuove tag dal nodo (risposta senza body). 404 se nodo inesistente o tag non associato |
 | GET | `/api/auen/nodes?tagId=X` | — | Filtra nodi per tag |
 

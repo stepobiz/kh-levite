@@ -29,7 +29,7 @@ export class DeviceComponentMapper {
       hardwareAddress: entity.hardwareAddress,
       createdAt: entity.createdAt,
       device: entity.device ? DeviceMapper.toDto(entity.device) : undefined,
-      linkedNodes: (entity.auenNodes ?? []).map((n: { id: number; code: string | null }) => ({ id: n.id, code: n.code })),
+      linkedNodes: (entity.auenNodes ?? []).map((n: { id: number; code: string | null; description: string | null }) => ({ id: n.id, code: n.code, description: n.description })),
     };
   }
 }

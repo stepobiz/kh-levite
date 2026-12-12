@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuenNodeCategory, Prisma } from '@prisma/client';
 import { NodeRepository } from './node.repository';
+import { TagRepository } from './tag.repository';
 import { NodeMapper } from './node.mapper';
 import { NodeDto, NodeAttributeResponseDto } from '../../dto/node.dto';
 import { RealtimeGateway } from 'src/realtime/realtime.gateway';
@@ -41,6 +42,7 @@ const EXCLUSIVE_COMPONENT_CATEGORIES = new Set<AuenNodeCategory>([
 export class NodeBusiness {
   constructor(
     private readonly repository: NodeRepository,
+    private readonly tagRepository: TagRepository,
     private readonly realtimeGateway: RealtimeGateway,
   ) {}
 
@@ -279,7 +281,14 @@ export class NodeBusiness {
 
   async addTag(nodeId: number, tagId: number) {
     await this._findNodeEntity(nodeId);
+    if (!(await this.tagRepository.findById(tagId))) throw new NotFoundException(`Tag ${tagId} not found`);
     return this.repository.addTag(nodeId, tagId);
+  }
+
+  async unlinkIotComponents(componentIds: number[]): Promise<number> {
+    if (componentIds.length === 0) return 0;
+    const { count } = await this.repository.clearIotComponent(componentIds);
+    return count;
   }
 
   async removeTag(nodeId: number, tagId: number) {

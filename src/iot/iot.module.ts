@@ -14,6 +14,7 @@ import { TelemetryCronService } from './process/telemetry-cron.service';
 import { MqttIngestionProcess } from './process/mqtt-ingestion.process';
 import { DriverController } from 'src/iot/web/rest/driver.controller';
 import { DriverBusiness } from 'src/iot/business/driver.business';
+import { DeviceDeletionProcessBusiness } from 'src/iot/business/device-deletion-process.business';
 import { RealtimeModule } from 'src/realtime/realtime.module';
 import { InfraModule } from 'src/infra/infra.module';
 import { PrismaModule } from 'src/prisma/prisma.module';
@@ -42,7 +43,8 @@ import { PrismaModule } from 'src/prisma/prisma.module';
     TelemetryCronService,
     MqttIngestionProcess,
     DriverBusiness,
+    DeviceDeletionProcessBusiness,
   ],
-  exports: [DeviceComponentBusiness, TelemetryLogBusiness],
+  exports: [DeviceComponentBusiness, TelemetryLogBusiness, DeviceDeletionProcessBusiness],
 })
 export class IotModule {}

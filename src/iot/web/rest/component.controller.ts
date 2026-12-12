@@ -5,6 +5,7 @@ import { TelemetryLogBusiness } from 'src/iot/business/entity/telemetry-log.busi
 import { DeviceComponentDto } from 'src/iot/dto/device-component.dto';
 import { TelemetryLogDto } from 'src/iot/dto/telemetry-log.dto';
 import { CommandDto } from 'src/iot/dto/command.dto';
+import { DeviceDeletionProcessBusiness } from 'src/iot/business/device-deletion-process.business';
 
 @ApiTags('Components')
 @Controller('iot/devices/:deviceId/components')
@@ -12,6 +13,7 @@ export class ComponentController {
   constructor(
     private readonly componentBusiness: DeviceComponentBusiness,
     private readonly telemetryBusiness: TelemetryLogBusiness,
+    private readonly deletionBusiness: DeviceDeletionProcessBusiness,
   ) {}
 
   @Post()
@@ -49,12 +51,12 @@ export class ComponentController {
   }
 
   @Delete(':id')
-  @ApiOkResponse({ description: 'Deleted successfully' })
+  @ApiOkResponse({ description: 'Deleted successfully; AutoEngine nodes linked to the component get iotComponentId = null' })
   delete(
     @Param('deviceId', ParseIntPipe) _deviceId: number,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.componentBusiness.delete(id);
+    return this.deletionBusiness.deleteComponent(id);
   }
 
   @Get(':id/telemetry')

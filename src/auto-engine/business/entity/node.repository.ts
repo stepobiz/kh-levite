@@ -227,6 +227,13 @@ export class NodeRepository {
     return this.prisma.auenNodeTag.deleteMany({ where: { nodeId, tagId } });
   }
 
+  clearIotComponent(componentIds: number[]) {
+    return this.prisma.auenNode.updateMany({
+      where: { iotComponentId: { in: componentIds } },
+      data: { iotComponentId: null },
+    });
+  }
+
   async reorder(id: number, direction: 'up' | 'down') {
     const node = await this.prisma.auenNode.findUniqueOrThrow({ where: { id } });
     const siblings = await this.prisma.auenNode.findMany({

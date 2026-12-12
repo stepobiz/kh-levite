@@ -106,6 +106,12 @@ Table auen_node_tag {
 - Il backend normalizza gli order dei siblings come `0, 1, 2...` dopo ogni modifica
 - La topologia e la lista nodi ordinano i child per `order ASC`
 
+**auen_node.iot_component_id**
+
+- Nessuna FK a livello di database: l'integrità è garantita dal business
+- Cancellando un component IoT (`DELETE /api/iot/devices/:deviceId/components/:id`) o un device (`DELETE /api/iot/devices/:id`, per tutti i suoi component) i nodi che lo referenziano **non** vengono cancellati: `iot_component_id` viene messo a `null`
+- Meccanismo: IoT non dipende da AutoEngine, quindi `DeviceDeletionProcessBusiness` (IoT) espone un hook di cancellazione component; `IotComponentUnlinkProcessBusiness` (AutoEngine) lo registra all'avvio e azzera `iot_component_id` tramite `NodeBusiness`. L'hook gira prima della delete: se fallisce la delete non avviene, quindi nessun nodo resta a puntare a un component inesistente
+
 **auen_node.is_logical**
 
 - Se `true`: nodo senza corrispondenza hardware, bordo tratteggiato blu in topologia

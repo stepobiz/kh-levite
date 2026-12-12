@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsArray, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
+import { DeviceComponentDto } from './device-component.dto';
 
 export class DeviceParamDto {
   @ApiProperty({ description: 'Chiave del parametro, definita dal driver (es. ipAddress)' })
@@ -35,4 +36,12 @@ export class DeviceDto {
   @ValidateNested({ each: true })
   @Type(() => DeviceParamDto)
   params?: DeviceParamDto[];
+
+  @ApiPropertyOptional({
+    type: () => DeviceComponentDto,
+    isArray: true,
+    readOnly: true,
+    description: 'Read-only: components of the device, each with linkedNodes (AutoEngine nodes pointing to it). Ignored on create/update.',
+  })
+  components?: DeviceComponentDto[];
 }

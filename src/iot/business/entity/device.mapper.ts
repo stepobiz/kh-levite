@@ -1,5 +1,6 @@
 import { DeviceDto } from 'src/iot/dto/device.dto';
 import type { Prisma } from '@prisma/client';
+import { DeviceComponentMapper } from './device-component.mapper';
 
 export class DeviceMapper {
   static toCreateInput(dto: DeviceDto): Prisma.IotDeviceCreateInput {
@@ -30,6 +31,7 @@ export class DeviceMapper {
       deviceName: entity.deviceName,
       driver: entity.driver,
       params: entity.params?.map((p: any) => ({ key: p.key, value: p.value })) ?? [],
+      components: entity.components?.map(DeviceComponentMapper.toDto),
     };
   }
 }

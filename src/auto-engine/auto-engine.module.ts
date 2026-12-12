@@ -13,6 +13,7 @@ import { TagBusiness } from './business/entity/tag.business';
 import { TagRepository } from './business/entity/tag.repository';
 import { LogicEngineSolverBusiness } from './business/logic-engine-solver.business';
 import { LogicEngineActuatorBusiness } from './business/logic-engine-actuator.business';
+import { IotComponentUnlinkProcessBusiness } from './business/iot-component-unlink-process.business';
 import { LogicEngineProcess } from './process/logic-engine.process';
 import { LogicEngineActuatorProcess } from './process/logic-engine-actuator.process';
 import { RealtimeModule } from 'src/realtime/realtime.module';
@@ -29,6 +30,7 @@ import { IotModule } from 'src/iot/iot.module';
     TagBusiness, TagRepository,
     LogicEngineSolverBusiness,
     LogicEngineActuatorBusiness,
+    IotComponentUnlinkProcessBusiness,
     LogicEngineProcess,
     LogicEngineActuatorProcess,
   ],
