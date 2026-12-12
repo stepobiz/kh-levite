@@ -166,6 +166,7 @@ function _nodePickerUiContext() {
 }
 
 let nodeParentPicker = null;
+let nodeIsLogicalTouched = false;
 let attrNodePicker = null;
 
 let nodeModalMode = 'edit';
@@ -199,10 +200,12 @@ async function openNodeModal(id = null) {
     excludeIds: node ? khNodeDescendantIds(node.id) : [],
     inputEl: document.getElementById('node-parent-input'),
     allowNone: true,
+    title: 'Scegli nodo padre',
   });
 
   const isLogicalChk = document.getElementById('node-is-logical');
   if (isLogicalChk) isLogicalChk.checked = node?.isLogical ?? false;
+  nodeIsLogicalTouched = false;
   _syncIsLogicalRow();
 
   document.getElementById('node-type-select').disabled = id != null && !nodeTypeEditAllowed;
@@ -522,10 +525,10 @@ async function addNodeAttribute() {
 async function removeNodeAttribute(nodeId, attributeId) {
   const node = auenNodes.find(n => n.id === nodeId);
   const children = (node?.attributes || []).filter(a => a.attribute?.parentId === attributeId);
-  const msg = children.length > 0
-    ? `Rimuovere questo attributo?\nVerranno cancellati anche i valori degli attributi figli: ${children.map(a => a.attribute?.code ?? `#${a.attributeId}`).join(', ')}`
-    : 'Rimuovere questo attributo?';
-  if (!confirm(msg)) return;
+  const msg = '<p>Rimuovere questo attributo?</p>' + (children.length > 0
+    ? `<p>Verranno cancellati anche i valori degli attributi figli: ${esc(children.map(a => a.attribute?.code ?? `#${a.attributeId}`).join(', '))}</p>`
+    : '');
+  if (!await khConfirm(msg, { title: 'Rimuovi attributo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true, html: true })) return;
   try {
     const res = await fetch(`/api/auen/nodes/${nodeId}/attributes/${attributeId}`, { method: 'DELETE' });
     if (res.ok) {
@@ -628,9 +631,22 @@ function _syncIsLogicalRow() {
   if (isLogicalRow) isLogicalRow.style.display = nt?.category === 'fake' ? 'none' : '';
 }
 
+function onNodeIsLogicalChange() {
+  nodeIsLogicalTouched = true;
+}
+
+// In creation, mirror relays default to logical unless the user has set the checkbox by hand.
+function _applyIsLogicalDefault() {
+  const chk = document.getElementById('node-is-logical');
+  if (!chk || nodeIsLogicalTouched) return;
+  const typeId = Number(document.getElementById('node-type-select').value);
+  chk.checked = auenNodeTypes.find(t => t.id === typeId)?.category === 'proxy_mirror';
+}
+
 async function onNodeTypeSelectChange() {
   _syncIsLogicalRow();
   if (nodeModalMode !== 'create') return;
+  _applyIsLogicalDefault();
   _syncNodeCreateInfo();
   _resetNodeCreateAttrs();
   _setNodeWizardStep(1);
@@ -836,7 +852,9 @@ async function handleNodeSubmit(e) {
 }
 
 async function deleteNode(id) {
-  if (!confirm('Eliminare questo nodo?')) return;
+  const node = auenNodes.find(n => n.id === id);
+  if (!await khConfirm(`Eliminare il nodo "${node?.code ?? '#' + id}" e tutti i suoi figli?`,
+    { title: 'Elimina nodo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/nodes/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Nodo eliminato' : 'Errore eliminazione', !res.ok);
@@ -850,7 +868,8 @@ async function deleteNodeFromModal() {
   const id = Number(document.getElementById('node-form').recordId.value);
   if (!id) return;
   const node = auenNodes.find(n => n.id === id);
-  if (!confirm(`Eliminare il nodo "${node?.code ?? '#' + id}" e tutti i suoi figli?`)) return;
+  if (!await khConfirm(`Eliminare il nodo "${node?.code ?? '#' + id}" e tutti i suoi figli?`,
+    { title: 'Elimina nodo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/nodes/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Nodo eliminato' : 'Errore eliminazione', !res.ok);

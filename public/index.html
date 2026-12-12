@@ -704,7 +704,7 @@
             </div>
             <div class="form-row" style="align-items:center;gap:8px;display:flex">
               <label style="margin:0;display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer">
-                <input type="checkbox" name="isLogical" id="node-is-logical" />
+                <input type="checkbox" name="isLogical" id="node-is-logical" onchange="onNodeIsLogicalChange()" />
                 Nodo logico
               </label>
             </div>
@@ -874,6 +874,23 @@
           <button class="btn-primary" type="submit">Salva</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL SCELTA NODO (khNodePicker) -->
+  <div id="kh-np-modal" class="modal-backdrop kh-np-modal-backdrop">
+    <div class="modal kh-np-modal" role="dialog" aria-modal="true" aria-labelledby="kh-np-modal-title">
+      <div class="modal-header">
+        <span class="modal-title" id="kh-np-modal-title">Scegli nodo</span>
+        <button class="btn-ghost" type="button" data-np-action="cancel">&#x2716;</button>
+      </div>
+      <input type="search" class="kh-np-search" placeholder="Cerca per code, descrizione o id…" autocomplete="off" />
+      <div class="kh-np-list"></div>
+      <p class="muted-text kh-np-hint">Doppio clic su un nodo per sceglierlo · Invio sceglie il nodo evidenziato o il primo risultato · Esc annulla</p>
+      <div class="modal-footer">
+        <button class="btn-secondary" type="button" data-np-action="cancel">Annulla</button>
+        <button class="btn-primary" type="button" data-np-action="ok">Seleziona</button>
+      </div>
     </div>
   </div>
 

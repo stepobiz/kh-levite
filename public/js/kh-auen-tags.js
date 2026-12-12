@@ -64,7 +64,7 @@ async function handleTagSubmit(e) {
 }
 
 async function deleteTag(id) {
-  if (!confirm('Eliminare questo tag?')) return;
+  if (!await khConfirm('Eliminare questo tag?', { title: 'Elimina tag', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/tags/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Tag eliminato' : 'Errore eliminazione', !res.ok);

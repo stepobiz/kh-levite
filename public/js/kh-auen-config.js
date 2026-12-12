@@ -210,10 +210,10 @@ async function addNodeTypeAttribute() {
 
 async function removeNodeTypeAttribute(nodeTypeId, attributeId) {
   const children = ntCurrentAttrs.filter(a => a.attribute?.parentId === attributeId);
-  const msg = children.length > 0
-    ? `Rimuovere questo attributo dal tipo?\nVerranno rimossi anche gli attributi figli associati: ${children.map(a => a.attribute?.code ?? `#${a.attributeId}`).join(', ')}`
-    : 'Rimuovere questo attributo dal tipo?';
-  if (!confirm(msg)) return;
+  const msg = '<p>Rimuovere questo attributo dal tipo?</p>' + (children.length > 0
+    ? `<p>Verranno rimossi anche gli attributi figli associati: ${esc(children.map(a => a.attribute?.code ?? `#${a.attributeId}`).join(', '))}</p>`
+    : '');
+  if (!await khConfirm(msg, { title: 'Rimuovi attributo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true, html: true })) return;
   try {
     const res = await fetch(`/api/auen/node-types/${nodeTypeId}/attributes/${attributeId}`, { method: 'DELETE' });
     showToast(res.ok ? 'Attributo rimosso' : await apiErrorMessage(res, 'Errore rimozione'), !res.ok);
@@ -265,7 +265,7 @@ async function handleNodeTypeSubmit(e) {
 }
 
 async function deleteNodeType(id) {
-  if (!confirm('Eliminare questo node type?')) return;
+  if (!await khConfirm('Eliminare questo node type?', { title: 'Elimina node type', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/node-types/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Node type eliminato' : 'Errore eliminazione', !res.ok);
@@ -371,7 +371,7 @@ async function handleAttributeTypeSubmit(e) {
 }
 
 async function deleteAttributeType(id) {
-  if (!confirm('Eliminare questo attribute type?')) return;
+  if (!await khConfirm('Eliminare questo attribute type?', { title: 'Elimina attribute type', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/attribute-types/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Attribute type eliminato' : await apiErrorMessage(res, 'Errore eliminazione'), !res.ok);

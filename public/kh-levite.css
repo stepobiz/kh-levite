@@ -673,10 +673,14 @@ tbody tr:hover td {
 .kh-np {
   width: 100%;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .kh-np-trigger {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -688,12 +692,6 @@ tbody tr:hover td {
   text-align: left;
   cursor: pointer;
   color: #0f172a;
-}
-
-.kh-np-trigger::after {
-  content: '\25BE';
-  margin-left: auto;
-  color: #94a3b8;
 }
 
 .kh-np-trigger:focus {
@@ -718,34 +716,59 @@ tbody tr:hover td {
   white-space: nowrap;
 }
 
+.kh-np-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.kh-np-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .kh-np-compact .kh-np-trigger {
   padding: 7px 10px;
   font-size: 13px;
 }
 
-.kh-np-panel {
-  margin-top: 4px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #fff;
-  box-shadow: 0 4px 12px rgba(15,23,42,0.08);
+.kh-np-compact .kh-np-choose {
+  padding: 6px 12px;
 }
 
-.kh-np .kh-np-search {
+/* Choice modal: above the node modal (1000), below khConfirm (1100). */
+.kh-np-modal-backdrop {
+  z-index: 1050;
+}
+
+.kh-np-modal {
+  width: 600px;
+}
+
+.kh-np-modal .kh-np-search {
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 10px;
-  border: none;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 9px 10px;
+  border: 1px solid #cbd5e1;
   border-radius: 6px 6px 0 0;
-  font-size: 13px;
-  box-shadow: none;
+  font-size: 14px;
 }
 
-.kh-np .kh-np-search:focus {
+.kh-np-modal .kh-np-search:focus {
   outline: none;
-  box-shadow: none;
-  border-bottom-color: #3b82f6;
+  border-color: #3b82f6;
+}
+
+.kh-np-modal .kh-np-list {
+  height: min(420px, 55vh);
+  max-height: none;
+  border: 1px solid #cbd5e1;
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+}
+
+.kh-np-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
 }
 
 .kh-np-list {
@@ -831,10 +854,6 @@ tbody tr:hover td {
 .attr-node-picker {
   flex: 1;
   min-width: 0;
-}
-
-.attr-add-row:has(.attr-node-picker:not(.hidden)) {
-  align-items: flex-start;
 }
 
 /* --- Node in-transition highlight --- */
