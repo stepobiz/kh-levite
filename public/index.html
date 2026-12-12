@@ -710,6 +710,7 @@
               </label>
             </div>
           </div>
+          <div id="node-create-info" class="hidden" style="margin-top:12px"></div>
         </div>
         <!-- Wizard step 2: attributi obbligatori del tipo scelto -->
         <div class="kh-tab-panel hidden" data-panel="create-attrs">
@@ -876,6 +877,21 @@
           <button class="btn-primary" type="submit">Salva</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL CONFERMA (khConfirm) -->
+  <div id="kh-confirm-modal" class="modal-backdrop kh-confirm-backdrop">
+    <div class="modal kh-confirm" role="alertdialog" aria-modal="true" aria-labelledby="kh-confirm-title" aria-describedby="kh-confirm-message">
+      <div class="modal-header">
+        <span class="modal-title" id="kh-confirm-title">Conferma</span>
+        <button class="btn-ghost" type="button" onclick="_khConfirmFinish(false)">&#x2716;</button>
+      </div>
+      <div id="kh-confirm-message" class="kh-confirm-message"></div>
+      <div class="modal-footer">
+        <button id="kh-confirm-cancel" class="btn-secondary" type="button" onclick="_khConfirmFinish(false)">Annulla</button>
+        <button id="kh-confirm-ok" class="btn-primary" type="button" onclick="_khConfirmFinish(true)">OK</button>
+      </div>
     </div>
   </div>
 

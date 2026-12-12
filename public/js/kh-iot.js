@@ -260,8 +260,33 @@ async function handleDeviceSubmit(e) {
   }
 }
 
+// Fresh read so the linked-nodes warning reflects the current state; falls back to the cached lists.
+async function _fetchDeviceComponentsFresh(deviceId) {
+  try {
+    const res = await fetch(`/api/iot/devices/${deviceId}/components`);
+    if (res.ok) return await res.json();
+  } catch { /* fall back to cache */ }
+  return deviceComponents[deviceId] || componentsList.filter(c => c.deviceId === deviceId);
+}
+
+// Escaped, comma-separated list of the AutoEngine nodes linked to the given components ('' if none).
+function _linkedNodesHtml(components) {
+  const linked = new Map();
+  components.forEach(c => (c.linkedNodes || []).forEach(n => linked.set(n.id, n)));
+  return [...linked.values()].map(n => {
+    const code = `<strong>${esc(n.code || `#${n.id}`)}</strong>`;
+    return n.description ? `${code} (${esc(n.description)})` : code;
+  }).join(', ');
+}
+
 async function deleteDevice(id) {
-  if (!confirm('Eliminare questo dispositivo e tutti i suoi componenti?')) return;
+  const components = await _fetchDeviceComponentsFresh(id);
+  const linked = _linkedNodesHtml(components);
+  const question = 'Eliminare questo dispositivo e tutti i suoi componenti?';
+  const message = linked
+    ? `<p>I componenti del dispositivo sono collegati ai nodi: ${linked}. Cancellandolo verranno scollegati.</p><p>${question}</p>`
+    : `<p>${question}</p>`;
+  if (!await khConfirm(message, { title: 'Elimina dispositivo', okLabel: 'Elimina', danger: true, html: true })) return;
   try {
     const res = await fetch(`/api/iot/devices/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Dispositivo eliminato' : 'Errore eliminazione', !res.ok);
@@ -369,7 +394,13 @@ async function handleComponentSubmit(e) {
 }
 
 async function deleteComponent(id, deviceId) {
-  if (!confirm('Eliminare questo componente?')) return;
+  const component = (await _fetchDeviceComponentsFresh(deviceId)).find(c => c.id === id);
+  const linked = _linkedNodesHtml(component ? [component] : []);
+  const question = 'Eliminare questo componente?';
+  const message = linked
+    ? `<p>Il componente è collegato ai nodi: ${linked}. Cancellandolo verranno scollegati.</p><p>${question}</p>`
+    : `<p>${question}</p>`;
+  if (!await khConfirm(message, { title: 'Elimina componente', okLabel: 'Elimina', danger: true, html: true })) return;
   try {
     const res = await fetch(`/api/iot/devices/${deviceId}/components/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Componente eliminato' : 'Errore eliminazione', !res.ok);

@@ -742,6 +742,42 @@ tbody tr:hover td {
   border-bottom-color: #94a3b8;
 }
 
+.kh-step.skipped {
+  color: #cbd5e1;
+  border-bottom-style: dashed;
+}
+
+.kh-step.skipped::after {
+  content: ' — non necessario';
+  text-transform: none;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* --- Confirm dialog (khConfirm) --- */
+.kh-confirm-backdrop {
+  z-index: 1100;
+}
+
+.kh-confirm {
+  width: 440px;
+}
+
+.kh-confirm-message {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.kh-confirm-message ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.kh-confirm-message p {
+  margin: 0 0 8px;
+}
+
 .form-error {
   color: #b91c1c;
   font-size: 12px;

@@ -146,6 +146,8 @@ let nodeModalMode = 'edit';
 let nodeActiveTab = 'main';
 let nodeWizardStep = 1;
 let nodeCreateAttrsTypeId = null;
+let nodeCreateNeedsAttrs = null;
+let _nodeCreateAttrsReq = 0;
 
 async function openNodeModal(id = null) {
   const node = id != null ? auenNodes.find(n => n.id === id) : null;
@@ -176,8 +178,7 @@ async function openNodeModal(id = null) {
   document.getElementById('node-modal-title').textContent =
     node ? `Modifica — ${node.code ?? `#${node.id}`}` : 'Nuovo Nodo';
 
-  nodeCreateAttrsTypeId = null;
-  document.getElementById('node-create-attrs-list').innerHTML = '';
+  _resetNodeCreateAttrs();
 
   if (node) {
     _fillNodeEditTabs(node);
@@ -212,6 +213,7 @@ function _setNodeModalMode(mode) {
   document.getElementById('node-wizard-steps').classList.toggle('hidden', mode !== 'create');
   document.getElementById('node-delete-btn').classList.toggle('hidden', !isEdit);
   document.getElementById('node-cancel-btn').textContent = isEdit ? 'Chiudi' : 'Annulla';
+  _syncNodeCreateInfo();
   if (isEdit) switchNodeTab('main');
   else _setNodeWizardStep(1);
 }
@@ -240,31 +242,52 @@ function switchNodeTab(tab) {
 function _setNodeWizardStep(step) {
   nodeWizardStep = step;
   const isClone = nodeModalMode === 'clone';
+  const skipAttrs = nodeCreateNeedsAttrs === false;
   document.querySelectorAll('#node-wizard-steps .kh-step').forEach(el => {
     const n = Number(el.dataset.step);
-    el.classList.toggle('active', n === step);
-    el.classList.toggle('done', n < step);
+    const skipped = n === 2 && skipAttrs;
+    el.classList.toggle('skipped', skipped);
+    el.classList.toggle('active', !skipped && n === step);
+    el.classList.toggle('done', !skipped && n < step);
   });
   _showNodePanel(step === 1 ? 'main' : 'create-attrs');
+  const lastStep = isClone || step === 2 || skipAttrs;
   const submitBtn = document.getElementById('node-submit-btn');
   submitBtn.textContent = isClone ? 'Clona' : 'Crea';
-  submitBtn.classList.toggle('hidden', !isClone && step === 1);
+  submitBtn.classList.toggle('hidden', !lastStep);
   document.getElementById('node-wizard-back-btn').classList.toggle('hidden', isClone || step === 1);
-  document.getElementById('node-wizard-next-btn').classList.toggle('hidden', isClone || step !== 1);
+  document.getElementById('node-wizard-next-btn').classList.toggle('hidden', lastStep);
 }
 
+function _resetNodeCreateAttrs() {
+  _nodeCreateAttrsReq++;
+  nodeCreateAttrsTypeId = null;
+  nodeCreateNeedsAttrs = null;
+  document.getElementById('node-create-attrs-list').innerHTML = '';
+}
+
+// Returns true when the required attributes of typeId are loaded and nodeCreateNeedsAttrs is up to date.
+async function _ensureNodeCreateAttrs(typeId) {
+  if (!typeId) { _resetNodeCreateAttrs(); return false; }
+  if (typeId === nodeCreateAttrsTypeId) return true;
+  const req = ++_nodeCreateAttrsReq;
+  const count = await _loadNodeTypeAttrsForCreate(typeId, req);
+  if (req !== _nodeCreateAttrsReq || count == null) return false;
+  nodeCreateAttrsTypeId = typeId;
+  nodeCreateNeedsAttrs = count > 0;
+  return true;
+}
+
+// Returns 'submit' when step 2 is not needed and the node can be created straight away.
 async function nodeWizardNext() {
   const panel = document.querySelector('#node-form .kh-tab-panel[data-panel="main"]');
   const invalid = [...panel.querySelectorAll('input, select')].find(el => !el.checkValidity());
-  if (invalid) { invalid.reportValidity(); return; }
+  if (invalid) { invalid.reportValidity(); return null; }
   const typeId = Number(document.getElementById('node-type-select').value);
-  if (typeId !== nodeCreateAttrsTypeId) {
-    const nt = auenNodeTypes.find(t => t.id === typeId);
-    const ok = await _loadNodeTypeAttrsForCreate(typeId, nt?.category ?? '');
-    if (!ok) return;
-    nodeCreateAttrsTypeId = typeId;
-  }
+  if (!(await _ensureNodeCreateAttrs(typeId))) return null;
+  if (!nodeCreateNeedsAttrs) { _setNodeWizardStep(1); return 'submit'; }
   _setNodeWizardStep(2);
+  return 'step2';
 }
 
 function nodeWizardBack() {
@@ -566,27 +589,43 @@ function _syncIsLogicalRow() {
   if (isLogicalRow) isLogicalRow.style.display = nt?.category === 'fake' ? 'none' : '';
 }
 
-function onNodeTypeSelectChange() {
+async function onNodeTypeSelectChange() {
   _syncIsLogicalRow();
+  if (nodeModalMode !== 'create') return;
+  _syncNodeCreateInfo();
+  _resetNodeCreateAttrs();
+  _setNodeWizardStep(1);
+  const typeId = Number(document.getElementById('node-type-select').value);
+  if (await _ensureNodeCreateAttrs(typeId)) _setNodeWizardStep(1);
 }
 
-async function _loadNodeTypeAttrsForCreate(typeId, category) {
+function _syncNodeCreateInfo() {
+  const infoEl = document.getElementById('node-create-info');
+  const typeId = Number(document.getElementById('node-type-select').value);
+  const category = auenNodeTypes.find(t => t.id === typeId)?.category;
+  const show = nodeModalMode === 'create' && category === 'out_thermostat';
+  infoEl.classList.toggle('hidden', !show);
+  infoEl.innerHTML = show
+    ? `<p class="muted-text" style="margin:0;font-size:12px">
+        &#x2139;&#xFE0F; Verranno creati automaticamente 2 nodi child: <strong>Setpoint</strong>, <strong>Sensore temperatura</strong>.
+      </p>`
+    : '';
+}
+
+// Renders the required attribute inputs and returns how many there are (null on error or if superseded by req).
+async function _loadNodeTypeAttrsForCreate(typeId, req) {
   const listEl = document.getElementById('node-create-attrs-list');
   try {
     const res = await fetch(`/api/auen/node-types/${typeId}/attributes`);
     if (!res.ok) throw new Error();
     const attrs = await res.json();
+    if (req !== _nodeCreateAttrsReq) return null;
 
     const required = attrs.filter(a => a.isRequired);
     const requiredIds = new Set(required.map(a => a.attributeId));
     const fillable = required.filter(a => a.attribute?.parentId == null || requiredIds.has(a.attribute.parentId));
 
     let html = '';
-    if (category === 'out_thermostat') {
-      html += `<p class="muted-text" style="margin:0 0 10px;font-size:12px">
-        &#x2139;&#xFE0F; Verranno creati automaticamente 2 nodi child: <strong>Setpoint</strong>, <strong>Sensore temperatura</strong>.
-      </p>`;
-    }
     if (fillable.length === 0) {
       html += '<p class="muted-text attr-empty">Nessun attributo obbligatorio per questo tipo</p>';
     } else {
@@ -595,11 +634,12 @@ async function _loadNodeTypeAttrsForCreate(typeId, category) {
     }
     listEl.innerHTML = html;
     _syncCreateChildAttrs();
-    return true;
+    return fillable.length;
   } catch {
+    if (req !== _nodeCreateAttrsReq) return null;
     listEl.innerHTML = '';
     showToast('Errore caricamento attributi del tipo', true);
-    return false;
+    return null;
   }
 }
 
@@ -659,7 +699,7 @@ function _syncCreateChildAttrs() {
 
 async function handleNodeSubmit(e) {
   e.preventDefault();
-  if (nodeModalMode === 'create' && nodeWizardStep === 1) { await nodeWizardNext(); return; }
+  if (nodeModalMode === 'create' && nodeWizardStep === 1 && (await nodeWizardNext()) !== 'submit') return;
   if (nodeModalMode === 'edit' && nodeActiveTab !== 'main') return;
   const form = e.target;
   const id = form.recordId.value;
@@ -735,7 +775,8 @@ async function handleNodeSubmit(e) {
       renderTopology();
       renderUserTopology();
       if (cloneFromId == null && saved?.id != null
-        && confirm('Nodo creato. Aprire la modifica per attributi opzionali, tag e componente?')) {
+        && await khConfirm('Nodo creato. Aprire la modifica per attributi opzionali, tag e componente?',
+          { title: 'Nodo creato', okLabel: 'Apri modifica', cancelLabel: 'Chiudi' })) {
         await openNodeModal(saved.id);
       }
     } else {
