@@ -10,7 +10,7 @@ Docker Hub: stepobiz/kh-levite
 ## Workflow agenti — leggere a inizio sessione
 
 1. Leggi `docs/private/stato.md` (stato del progetto, lavori aperti) e, se serve, `docs/private/diary.md` (decisioni) e `docs/private/ambienti.md` (ambienti). Sono file locali non versionati.
-2. La sessione principale fa da orchestratore e delega agli agenti in `.claude/agents/`: `backend` (src/), `frontend` (public/), `tester` (verifica in locale), `devops` (deploy su ambienti cliente).
+2. La sessione principale fa da orchestratore e delega agli agenti in `.claude/agents/`: `backend` (src/), `frontend` (public/), `tester` (verifica in locale), `devops` (deploy sugli ambienti esterni documentati, se presenti).
 3. Solo l'orchestratore committa, pusha e rilascia, e solo dopo esito positivo del `tester`.
 4. A fine attività l'orchestratore aggiorna `docs/private/stato.md` e `docs/private/diary.md`.
 
