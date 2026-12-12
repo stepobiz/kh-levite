@@ -263,6 +263,7 @@ function switchNodeTab(tab) {
   const submitBtn = document.getElementById('node-submit-btn');
   submitBtn.textContent = 'Salva';
   submitBtn.classList.toggle('hidden', tab !== 'main');
+  document.getElementById('node-apply-btn').classList.toggle('hidden', tab !== 'main');
   document.getElementById('node-wizard-back-btn').classList.add('hidden');
   document.getElementById('node-wizard-next-btn').classList.add('hidden');
   if (tab === 'component') {
@@ -287,6 +288,7 @@ function _setNodeWizardStep(step) {
   const submitBtn = document.getElementById('node-submit-btn');
   submitBtn.textContent = isClone ? 'Clona' : 'Crea';
   submitBtn.classList.toggle('hidden', !lastStep);
+  document.getElementById('node-apply-btn').classList.add('hidden');
   document.getElementById('node-wizard-back-btn').classList.toggle('hidden', isClone || step === 1);
   document.getElementById('node-wizard-next-btn').classList.toggle('hidden', lastStep);
 }
@@ -669,11 +671,40 @@ function _syncCreateChildAttrs() {
   });
 }
 
+let nodeSubmitting = false;
+
+function _setNodeSubmitting(busy) {
+  nodeSubmitting = busy;
+  document.getElementById('node-submit-btn').disabled = busy;
+  document.getElementById('node-apply-btn').disabled = busy;
+}
+
 async function handleNodeSubmit(e) {
   e.preventDefault();
+  if (nodeSubmitting) return;
   if (nodeModalMode === 'create' && nodeWizardStep === 1 && (await nodeWizardNext()) !== 'submit') return;
   if (nodeModalMode === 'edit' && nodeActiveTab !== 'main') return;
-  const form = e.target;
+  _setNodeSubmitting(true);
+  try {
+    await _submitNodeForm(e.target, false);
+  } finally {
+    _setNodeSubmitting(false);
+  }
+}
+
+async function applyNodeFromModal() {
+  if (nodeSubmitting || nodeModalMode !== 'edit' || nodeActiveTab !== 'main') return;
+  const form = document.getElementById('node-form');
+  if (!form.reportValidity()) return;
+  _setNodeSubmitting(true);
+  try {
+    await _submitNodeForm(form, true);
+  } finally {
+    _setNodeSubmitting(false);
+  }
+}
+
+async function _submitNodeForm(form, keepOpen) {
   const id = form.recordId.value;
   const cloneFromId = nodeModalMode === 'clone' ? cloningFromNodeId : null;
   const parentIdVal = form.elements['parentId'].value;
@@ -731,7 +762,7 @@ async function handleNodeSubmit(e) {
     if (res.ok) {
       const saved = await res.json().catch(() => null);
       showToast(cloneFromId != null ? 'Nodo clonato' : (id ? 'Nodo aggiornato' : 'Nodo creato'));
-      if (id) {
+      if (id && keepOpen) {
         await fetchAuenNodes();
         renderTopology();
         renderUserTopology();
@@ -746,7 +777,7 @@ async function handleNodeSubmit(e) {
       await fetchAuenNodes();
       renderTopology();
       renderUserTopology();
-      if (cloneFromId == null && saved?.id != null
+      if (!id && cloneFromId == null && saved?.id != null
         && await khConfirm('Nodo creato. Aprire la modifica per attributi opzionali, tag e componente?',
           { title: 'Nodo creato', okLabel: 'Apri modifica', cancelLabel: 'Chiudi' })) {
         await openNodeModal(saved.id);
