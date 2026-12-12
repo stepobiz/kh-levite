@@ -34,17 +34,20 @@ function buildNodeTree(nodes) {
 }
 
 function toggleNodeCollapse(nodeId) {
+  collapsedNodesTouched = true;
   if (collapsedNodes.has(nodeId)) collapsedNodes.delete(nodeId);
   else collapsedNodes.add(nodeId);
   renderAuenNodes();
 }
 
 function expandAllNodes() {
+  collapsedNodesTouched = true;
   collapsedNodes.clear();
   renderAuenNodes();
 }
 
 function collapseAllNodes() {
+  collapsedNodesTouched = true;
   auenNodes.forEach(n => {
     if (auenNodes.some(c => c.parentId === n.id)) collapsedNodes.add(n.id);
   });
@@ -131,16 +134,39 @@ function renderAuenNodes() {
   }).join('');
 }
 
-function _buildParentOptions(nodes, parentId, depth) {
-  const children = nodes.filter(n => (n.parentId ?? null) === parentId).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
-  const lines = [];
-  const prefix = depth > 0 ? '  '.repeat(depth) + '└ ' : '';
-  children.forEach(n => {
-    lines.push(`<option value="${n.id}">${prefix}${esc(n.code ?? `#${n.id}`)}</option>`);
-    lines.push(..._buildParentOptions(nodes, n.id, depth + 1));
-  });
-  return lines;
+// Where the user is in the UI: the root shown in Topologia, or the only root left by the tag filter in Nodi,
+// plus the branches open there. Used to open the node picker on the same place.
+function _nodePickerUiContext() {
+  const parentIds = new Set(auenNodes.map(n => n.parentId).filter(id => id != null));
+  const expandedIds = [];
+  function collectOpen(rootIds, collapsed) {
+    const stack = [...rootIds];
+    const seen = new Set();
+    while (stack.length) {
+      const id = stack.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (!parentIds.has(id) || collapsed.has(id)) continue;
+      expandedIds.push(id);
+      auenNodes.forEach(c => { if (c.parentId === id) stack.push(c.id); });
+    }
+  }
+  if (document.getElementById('topology')?.classList.contains('active')) {
+    const rootId = Number(document.getElementById('topology-root-select')?.value) || null;
+    if (rootId && auenNodes.some(n => n.id === rootId)) collectOpen([rootId], collapsedTopoNodes);
+    return { preselect: rootId, expandedIds };
+  }
+  if (document.getElementById('auen-nodes')?.classList.contains('active')) {
+    const roots = auenNodes.filter(n => !n.parentId
+      && (!nodeFilterTagId || (n.tags || []).some(t => String(t.tagId) === nodeFilterTagId)));
+    if (collapsedNodesTouched) collectOpen(roots.map(n => n.id), collapsedNodes);
+    return { preselect: roots.length === 1 ? roots[0].id : null, expandedIds };
+  }
+  return { preselect: null, expandedIds };
 }
+
+let nodeParentPicker = null;
+let attrNodePicker = null;
 
 let nodeModalMode = 'edit';
 let nodeActiveTab = 'main';
@@ -158,17 +184,23 @@ async function openNodeModal(id = null) {
       `<option value="${nt.id}">${esc(nt.name)} (${esc(nt.category)})</option>`
     ).join('');
 
-  const parentSelect = document.getElementById('node-parent-select');
-  parentSelect.innerHTML = '<option value="">— nessuno (radice) —</option>' +
-    _buildParentOptions(auenNodes.filter(n => n.id !== id), null, 0).join('');
-
   const form = document.getElementById('node-form');
   form.reset();
   form.recordId.value = node?.id ?? '';
   form.code.value = node?.code ?? '';
   form.description.value = node?.description ?? '';
   form.typeId.value = node?.typeId ?? '';
-  form.parentId.value = node?.parentId ?? '';
+
+  const uiCtx = _nodePickerUiContext();
+  nodeParentPicker = khNodePicker(document.getElementById('node-parent-picker'), {
+    value: node?.parentId ?? null,
+    preselect: node ? null : uiCtx.preselect,
+    expandedIds: uiCtx.expandedIds,
+    excludeIds: node ? khNodeDescendantIds(node.id) : [],
+    inputEl: document.getElementById('node-parent-input'),
+    allowNone: true,
+  });
+
   const isLogicalChk = document.getElementById('node-is-logical');
   if (isLogicalChk) isLogicalChk.checked = node?.isLogical ?? false;
   _syncIsLogicalRow();
@@ -186,9 +218,8 @@ async function openNodeModal(id = null) {
     document.getElementById('attr-value-input').value = '';
     document.getElementById('attr-value-input').classList.remove('hidden');
     document.getElementById('attr-select-input').classList.add('hidden');
-    const attrNodeSel = document.getElementById('attr-node-select');
-    attrNodeSel.classList.add('hidden');
-    attrNodeSel.value = '';
+    document.getElementById('attr-node-picker').classList.add('hidden');
+    attrNodePicker = null;
     _setNodeModalMode('edit');
   } else {
     _setNodeModalMode('create');
@@ -296,9 +327,8 @@ function nodeWizardBack() {
 
 async function openChildNodeModal(parentId) {
   await openNodeModal(null);
-  const form = document.getElementById('node-form');
-  form.elements['parentId'].value = String(parentId);
-  document.getElementById('node-parent-select').disabled = true;
+  nodeParentPicker.setValue(parentId);
+  nodeParentPicker.setDisabled(true);
   const parent = auenNodes.find(n => n.id === parentId);
   document.getElementById('node-modal-title').textContent =
     `Nuovo figlio di ${parent?.code ?? `#${parentId}`}`;
@@ -320,24 +350,24 @@ function onAttrTypeChange() {
   const isNodeType = at?.dataType === 'auen_node';
   const isSelectType = at?.dataType === 'select';
   const input = document.getElementById('attr-value-input');
-  const nodeSelect = document.getElementById('attr-node-select');
+  const nodePickerEl = document.getElementById('attr-node-picker');
   const attrSelect = document.getElementById('attr-select-input');
   if (isNodeType) {
     input.classList.add('hidden');
-    nodeSelect.classList.remove('hidden');
+    nodePickerEl.classList.remove('hidden');
     if (attrSelect) attrSelect.classList.add('hidden');
-    populateAttrNodeSelect();
+    populateAttrNodePicker();
   } else if (isSelectType) {
     input.classList.add('hidden');
-    nodeSelect.classList.add('hidden');
-    nodeSelect.value = '';
+    nodePickerEl.classList.add('hidden');
+    attrNodePicker = null;
     if (attrSelect) {
       attrSelect.classList.remove('hidden');
       _populateAttrSelectOptions(attrSelect, at.options);
     }
   } else {
-    nodeSelect.classList.add('hidden');
-    nodeSelect.value = '';
+    nodePickerEl.classList.add('hidden');
+    attrNodePicker = null;
     if (attrSelect) attrSelect.classList.add('hidden');
     input.classList.remove('hidden');
     input.value = '';
@@ -351,11 +381,19 @@ function _populateAttrSelectOptions(sel, optionsJson) {
   } catch { sel.innerHTML = ''; }
 }
 
-function populateAttrNodeSelect() {
+// Picker options for an auen_node attribute value; currentNodeId (the node being edited) is not selectable.
+function _attrNodePickerOpts(currentNodeId, value) {
+  return {
+    value,
+    expandedIds: _nodePickerUiContext().expandedIds,
+    excludeIds: currentNodeId ? [currentNodeId] : [],
+    compact: true,
+  };
+}
+
+function populateAttrNodePicker() {
   const currentNodeId = Number(document.getElementById('node-form').recordId.value);
-  const select = document.getElementById('attr-node-select');
-  select.innerHTML = '<option value="">— seleziona nodo —</option>' +
-    _buildParentOptions(auenNodes.filter(n => n.id !== currentNodeId), null, 0).join('');
+  attrNodePicker = khNodePicker(document.getElementById('attr-node-picker'), _attrNodePickerOpts(currentNodeId, null));
 }
 
 function renderNodeAttributesList(nodeId, attributes) {
@@ -402,11 +440,12 @@ function editNodeAttr(nodeId, attrId) {
   const dataType = valCell.dataset.dtype;
 
   if (dataType === 'auen_node') {
-    const opts = _buildParentOptions(auenNodes.filter(n => n.id !== nodeId), null, 0).join('');
     valCell.innerHTML =
-      `<select id="aval-input-${attrId}" class="attr-inline-input">` +
-      `<option value="">— seleziona —</option>${opts}</select>`;
-    document.getElementById(`aval-input-${attrId}`).value = rawValue;
+      `<input type="hidden" id="aval-input-${attrId}" /><div id="aval-picker-${attrId}"></div>`;
+    khNodePicker(document.getElementById(`aval-picker-${attrId}`), {
+      ..._attrNodePickerOpts(nodeId, rawValue),
+      inputEl: document.getElementById(`aval-input-${attrId}`),
+    });
   } else if (dataType === 'select') {
     const at = auenAttributeTypes.find(x => String(x.id) === String(attrId));
     let optsHtml = '';
@@ -449,11 +488,11 @@ async function addNodeAttribute() {
   const form = document.getElementById('node-form');
   const nodeId = form.recordId.value;
   const attributeId = document.getElementById('attr-type-select').value;
-  const nodeSelect = document.getElementById('attr-node-select');
+  const nodePickerEl = document.getElementById('attr-node-picker');
   const attrSelect = document.getElementById('attr-select-input');
-  const isNodeType   = !nodeSelect.classList.contains('hidden');
+  const isNodeType   = !nodePickerEl.classList.contains('hidden');
   const isSelectType = attrSelect && !attrSelect.classList.contains('hidden');
-  const value = isNodeType   ? nodeSelect.value
+  const value = isNodeType   ? (attrNodePicker?.getValue() ?? '')
               : isSelectType ? attrSelect.value
               : document.getElementById('attr-value-input').value;
   if (!attributeId) { showToast('Seleziona un attributo', true); return; }
@@ -468,8 +507,8 @@ async function addNodeAttribute() {
       document.getElementById('attr-type-select').value = '';
       document.getElementById('attr-value-input').value = '';
       document.getElementById('attr-value-input').classList.remove('hidden');
-      nodeSelect.classList.add('hidden');
-      nodeSelect.value = '';
+      nodePickerEl.classList.add('hidden');
+      attrNodePicker = null;
       if (attrSelect) { attrSelect.classList.add('hidden'); attrSelect.value = ''; }
       await refreshNodeAttributes(Number(nodeId));
     } else {
@@ -633,6 +672,13 @@ async function _loadNodeTypeAttrsForCreate(typeId, req) {
         .forEach(({ item: a }) => { html += _attrInputRow(a, true); });
     }
     listEl.innerHTML = html;
+    listEl.querySelectorAll('[data-node-picker]').forEach(el => {
+      khNodePicker(document.getElementById(`${el.id}-picker`), {
+        ..._attrNodePickerOpts(null, null),
+        inputEl: el,
+        onChange: _syncCreateChildAttrs,
+      });
+    });
     _syncCreateChildAttrs();
     return fillable.length;
   } catch {
@@ -662,9 +708,7 @@ function _attrInputRow(a, isRequired) {
   } else if (dataType === 'number') {
     input = `<input ${attrs} type="number" step="any" placeholder="0" />`;
   } else if (dataType === 'auen_node') {
-    const opts = _buildParentOptions(auenNodes, null, 0).join('');
-    input = `<select ${attrs}>
-      <option value="">— seleziona nodo —</option>${opts}</select>`;
+    input = `<input ${attrs} type="hidden" data-node-picker="1" /><div id="${inputId}-picker"></div>`;
   } else if (dataType === 'select') {
     const attrType = auenAttributeTypes.find(x => x.id === a.attributeId);
     let optsHtml = '';
@@ -693,6 +737,10 @@ function _syncCreateChildAttrs() {
     const enabled = !!parentEl && parentEl.value !== '';
     el.disabled = !enabled;
     if (!enabled) el.value = '';
+    if (el._khNodePicker) {
+      el._khNodePicker.setDisabled(!enabled);
+      if (!enabled) el._khNodePicker.setValue(null);
+    }
     el.closest('.form-row')?.querySelector('.attr-child-note')?.classList.toggle('hidden', enabled);
   });
 }
@@ -828,7 +876,7 @@ async function cloneAuenNode(id) {
   form.elements['code'].value = node.code ?? '';
   form.elements['description'].value = node.description ?? '';
   form.elements['typeId'].value = String(node.typeId);
-  form.elements['parentId'].value = node.parentId != null ? String(node.parentId) : '';
+  nodeParentPicker.setValue(node.parentId);
   _syncIsLogicalRow();
   document.getElementById('node-modal-title').textContent = `Clone di ${node.code ?? `#${node.id}`}`;
 }

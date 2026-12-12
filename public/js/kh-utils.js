@@ -31,7 +31,6 @@ function closeModal(id) {
   if (id === 'node-modal') {
     cloningFromNodeId = null;
     document.getElementById('node-type-select').disabled = false;
-    document.getElementById('node-parent-select').disabled = false;
   }
 }
 
