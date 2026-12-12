@@ -192,9 +192,26 @@ export class NodeRepository {
     });
   }
 
-  deleteAttribute(nodeId: number, attributeId: number) {
-    return this.prisma.auenNodeAttribute.delete({
+  findAttribute(nodeId: number, attributeId: number) {
+    return this.prisma.auenNodeAttribute.findUnique({
       where: { nodeId_attributeId: { nodeId, attributeId } },
+    });
+  }
+
+  findAttributeTypesByIds(ids: number[]) {
+    return this.prisma.auenAttributeType.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, code: true, parentId: true },
+    });
+  }
+
+  findChildAttributeTypeIds(parentId: number) {
+    return this.prisma.auenAttributeType.findMany({ where: { parentId }, select: { id: true } });
+  }
+
+  deleteAttributes(nodeId: number, attributeIds: number[]) {
+    return this.prisma.auenNodeAttribute.deleteMany({
+      where: { nodeId, attributeId: { in: attributeIds } },
     });
   }
 
@@ -235,12 +252,12 @@ export class NodeRepository {
     return this.prisma.auenNodeType.findUnique({ where: { id: typeId } });
   }
 
-  async findTypeRequiredAttributeIds(typeId: number): Promise<{ id: number; code: string }[]> {
+  async findTypeRequiredAttributeIds(typeId: number): Promise<{ id: number; code: string; parentId: number | null }[]> {
     const rows = await this.prisma.auenNodeTypeAttribute.findMany({
       where: { nodeTypeId: typeId, isRequired: true },
-      select: { attributeId: true, attribute: { select: { code: true } } },
+      select: { attributeId: true, attribute: { select: { code: true, parentId: true } } },
     });
-    return rows.map(r => ({ id: r.attributeId, code: r.attribute.code }));
+    return rows.map(r => ({ id: r.attributeId, code: r.attribute.code, parentId: r.attribute.parentId }));
   }
 
   findTypeByCategory(category: string, valueType?: string) {

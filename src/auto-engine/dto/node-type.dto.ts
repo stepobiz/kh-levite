@@ -6,7 +6,7 @@ export class NodeTypeAttributeDto {
   @ApiProperty() nodeTypeId!: number;
   @ApiProperty() attributeId!: number;
   @ApiProperty() isRequired!: boolean;
-  @ApiPropertyOptional() attribute?: { id: number; code: string; description?: string | null; dataType: string };
+  @ApiPropertyOptional() attribute?: { id: number; code: string; description?: string | null; dataType: string; parentId: number | null };
 }
 
 export class NodeTypeAttributeInputDto {

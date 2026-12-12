@@ -617,6 +617,20 @@ tbody tr:hover td {
   border-bottom: none;
 }
 
+.attr-child-label {
+  padding-left: 26px !important;
+  color: #475569;
+}
+
+.attr-child-label::before {
+  content: '└ ';
+  color: #94a3b8;
+}
+
+.attr-create-child {
+  padding-left: 20px;
+}
+
 .attr-empty {
   font-size: 12px;
   margin: 4px 0 8px;

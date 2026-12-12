@@ -134,9 +134,13 @@ model AuenAttributeType {
   description    String?
   dataType       String              @map("data_type")
   options        String?
+  parentId       Int?                @map("parent_attribute_id")
+  parent             AuenAttributeType?  @relation("AuenAttributeTypeChildren", fields: [parentId], references: [id])
+  children           AuenAttributeType[] @relation("AuenAttributeTypeChildren")
   nodeAttributes     AuenNodeAttribute[]
   nodeTypeAttributes AuenNodeTypeAttribute[]
 
+  @@index([parentId])
   @@map("auen_attribute_type")
 }
 

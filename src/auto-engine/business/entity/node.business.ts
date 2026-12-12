@@ -80,6 +80,7 @@ export class NodeBusiness {
     }
 
     const inputAttributes = (dto.attributes ?? []).filter(a => a.attributeId != null) as Array<{ attributeId: number; value: string }>;
+    await this._assertAttributeHierarchy(inputAttributes);
     await this._assertRequiredAttributes(dto.typeId!, inputAttributes);
 
     const strategy = nodeType ? StrategyFactory.getStrategy(nodeType.category) : null;
@@ -140,6 +141,7 @@ export class NodeBusiness {
     let inputAttributes: Array<{ attributeId: number; value: string }> | undefined;
     if (dto.attributes !== undefined) {
       inputAttributes = (dto.attributes).filter(a => a.attributeId != null) as Array<{ attributeId: number; value: string }>;
+      await this._assertAttributeHierarchy(inputAttributes);
       await this._assertRequiredAttributes(typeId, inputAttributes);
     } else if (typeChanging) {
       const existingAttributes = existing.attributes.map((a: any) => ({ attributeId: a.attributeId, value: a.value }));
@@ -200,6 +202,11 @@ export class NodeBusiness {
   async upsertAttribute(nodeId: number, attributeId: number, value: string): Promise<NodeAttributeResponseDto> {
     await this._findNodeEntity(nodeId);
     const attrType = await this.repository.findAttributeTypeById(attributeId);
+    if (attrType?.parentId != null && !(await this.repository.findAttribute(nodeId, attrType.parentId))) {
+      throw new BadRequestException(
+        `Attribute "${attrType.code}" is a child attribute: set its parent attribute (id ${attrType.parentId}) on node ${nodeId} first`,
+      );
+    }
     if (attrType?.dataType === 'select' && attrType.options) {
       let opts: { value: string }[] = [];
       try { opts = JSON.parse(attrType.options); } catch { /* invalid options, skip validation */ }
@@ -213,7 +220,11 @@ export class NodeBusiness {
 
   async deleteAttribute(nodeId: number, attributeId: number): Promise<void> {
     await this._findNodeEntity(nodeId);
-    await this.repository.deleteAttribute(nodeId, attributeId);
+    if (!(await this.repository.findAttribute(nodeId, attributeId))) {
+      throw new NotFoundException(`Attribute ${attributeId} is not set on node ${nodeId}`);
+    }
+    const children = await this.repository.findChildAttributeTypeIds(attributeId);
+    await this.repository.deleteAttributes(nodeId, [attributeId, ...children.map(c => c.id)]);
   }
 
   async clone(id: number, override: NodeDto): Promise<NodeDto> {
@@ -287,9 +298,21 @@ export class NodeBusiness {
     const required = await this.repository.findTypeRequiredAttributeIds(typeId);
     if (required.length === 0) return;
     const providedIds = new Set(provided.map(a => a.attributeId));
-    const missing = required.filter(r => !providedIds.has(r.id));
+    const missing = required.filter(r => !providedIds.has(r.id) && (r.parentId == null || providedIds.has(r.parentId)));
     if (missing.length > 0) {
       throw new BadRequestException(`Missing required attributes: [${missing.map(r => r.code).join(', ')}]`);
+    }
+  }
+
+  private async _assertAttributeHierarchy(provided: Array<{ attributeId: number; value: string }>) {
+    if (provided.length === 0) return;
+    const providedIds = new Set(provided.map(a => a.attributeId));
+    const types = await this.repository.findAttributeTypesByIds([...providedIds]);
+    const orphans = types.filter(t => t.parentId != null && !providedIds.has(t.parentId));
+    if (orphans.length > 0) {
+      throw new BadRequestException(
+        `Child attributes require their parent attribute to be set: [${orphans.map(o => o.code).join(', ')}]`,
+      );
     }
   }
 

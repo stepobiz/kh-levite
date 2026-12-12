@@ -77,4 +77,4 @@ Se un dispositivo fisico deve essere controllato da due logiche distinte (es. po
 | `desired_value` | Cosa il nodo "vuole" essere | Logic Engine (fase 1) |
 | `actual_value` | Cosa il nodo "è" realmente | Logic Engine (fase 2) |
 
-I due valori possono differire quando è configurato un `delay_from_child` — il nodo lampeggia giallo nella topologia UI finché non sono allineati. Vedi [logic-engine.md](logic-engine.md).
+I due valori possono differire quando è configurato un `delay_from_child` (eventualmente limitato a una direzione con `delay_from_child_direction`) — il nodo lampeggia giallo nella topologia UI finché non sono allineati. Vedi [logic-engine.md](logic-engine.md).

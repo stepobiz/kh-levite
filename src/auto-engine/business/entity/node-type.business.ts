@@ -65,12 +65,24 @@ export class NodeTypeBusiness {
 
   async upsertAttribute(nodeTypeId: number, attributeId: number, isRequired: boolean): Promise<NodeTypeAttributeDto> {
     await this.findById(nodeTypeId);
+    const attribute = await this.repository.findAttributeTypeById(attributeId);
+    if (!attribute) throw new BadRequestException(`AttributeType ${attributeId} not found`);
+    if (attribute.parentId != null && !(await this.repository.findAttribute(nodeTypeId, attribute.parentId))) {
+      throw new BadRequestException(
+        `Attribute "${attribute.code}" is a child attribute: associate its parent attribute (id ${attribute.parentId}) to node type ${nodeTypeId} first`,
+      );
+    }
     const row = await this.repository.upsertAttribute(nodeTypeId, attributeId, isRequired);
     return NodeTypeMapper.toAttributeDto(row);
   }
 
   async deleteAttribute(nodeTypeId: number, attributeId: number): Promise<void> {
     await this.findById(nodeTypeId);
-    await this.repository.deleteAttribute(nodeTypeId, attributeId);
+    if (!(await this.repository.findAttribute(nodeTypeId, attributeId))) {
+      throw new NotFoundException(`AttributeType ${attributeId} is not associated to node type ${nodeTypeId}`);
+    }
+    const attribute = await this.repository.findAttributeTypeById(attributeId);
+    const childIds = attribute?.children.map(c => c.id) ?? [];
+    await this.repository.deleteAttributes(nodeTypeId, [attributeId, ...childIds]);
   }
 }

@@ -6,6 +6,7 @@ export class NodeAttributeTypeDto {
   @ApiPropertyOptional() code?: string;
   @ApiPropertyOptional() description?: string;
   @ApiPropertyOptional() dataType?: string;
+  @ApiPropertyOptional({ type: Number, nullable: true }) parentId?: number | null;
 }
 
 export class NodeAttributeResponseDto {

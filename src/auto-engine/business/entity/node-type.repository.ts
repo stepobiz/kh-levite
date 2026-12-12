@@ -43,9 +43,19 @@ export class NodeTypeRepository {
     });
   }
 
-  deleteAttribute(nodeTypeId: number, attributeId: number) {
-    return this.prisma.auenNodeTypeAttribute.delete({
+  findAttribute(nodeTypeId: number, attributeId: number) {
+    return this.prisma.auenNodeTypeAttribute.findUnique({
       where: { nodeTypeId_attributeId: { nodeTypeId, attributeId } },
+    });
+  }
+
+  findAttributeTypeById(id: number) {
+    return this.prisma.auenAttributeType.findUnique({ where: { id }, include: { children: { select: { id: true } } } });
+  }
+
+  deleteAttributes(nodeTypeId: number, attributeIds: number[]) {
+    return this.prisma.auenNodeTypeAttribute.deleteMany({
+      where: { nodeTypeId, attributeId: { in: attributeIds } },
     });
   }
 }

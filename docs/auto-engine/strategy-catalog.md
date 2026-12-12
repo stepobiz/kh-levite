@@ -108,7 +108,7 @@ syncHardware(): 'WRITE' { return 'WRITE'; }
 
 ## Descrizione
 
-Copia `actual_value` dal nodo sorgente. Può avere `delay_from_child` — utile per pompe che devono aspettare che le valvole siano aperte prima di partire. `syncHardware` è dinamico — delega al nodo sorgente.
+Copia `actual_value` dal nodo sorgente (o `desired_value` se `delay_from_child_reference = desired`). Può avere `delay_from_child` — utile per pompe che devono aspettare che le valvole siano aperte prima di partire. `syncHardware` è dinamico — delega al nodo sorgente. Il delay è gestito dall'helper condiviso `delay-from-child.helper.ts` (vedi [logic-engine.md](logic-engine.md#gestione-del-delay--delay_from_child)).
 
 ## Topologia
 
@@ -124,7 +124,9 @@ Copia `actual_value` dal nodo sorgente. Può avere `delay_from_child` — utile 
 | Attributo | Tipo | Obbligatorio | Note |
 | --- | --- | --- | --- |
 | `source_node_id` | auen_node | **Sì** | ID del nodo da cui copiare actual_value |
-| `delay_from_child` | number | No | Secondi di attesa su entrambe le transizioni ON e OFF |
+| `delay_from_child` | number | No | Secondi di attesa prima che `actual` segua `desired` |
+| `delay_from_child_direction` | select (figlio di `delay_from_child`) | No | `both` (default) / `on` / `off` — transizioni a cui applicare il delay |
+| `delay_from_child_reference` | select (figlio di `delay_from_child`) | No | `actual` (default) / `desired` — valore del sorgente da copiare |
 
 ## Implementazione
 
@@ -133,16 +135,10 @@ calculateDesired(node: AuenNode, allNodes: AuenNode[]): string {
   const sourceId = node.attributes.find(a => a.code === 'source_node_id')?.value;
   if (!sourceId) return node.actual_value;
   const source = allNodes.find(n => n.id === parseInt(sourceId));
-  return source?.actual_value ?? node.actual_value;
+  return source ? referenceValue(node, source) : node.actual_value; // actual o desired del sorgente
 }
 updateActual(node: AuenNode): string | undefined {
-  const delayAttr = node.attributes.find(a => a.code === 'delay_from_child');
-  if (delayAttr && node.desired_value_updated_at) {
-    const waitMs = parseInt(delayAttr.value) * 1000;
-    const elapsed = Date.now() - new Date(node.desired_value_updated_at).getTime();
-    if (elapsed < waitMs) return undefined;
-  }
-  return node.desired_value;
+  return actualAfterDelay(node); // delay_from_child + direction
 }
 syncHardware(node: AuenNode, allNodes: AuenNode[]): 'READ' | 'WRITE' | 'NONE' {
   const sourceId = node.attributes.find(a => a.code === 'source_node_id')?.value;
@@ -167,7 +163,7 @@ Come `ProxyMirrorStrategy` ma inverte il valore. **Solo per nodi sorgente con** 
 
 ## Attributi
 
-Stessi di `proxy_mirror`: `source_node_id` (obbligatorio), `delay_from_child` (opzionale).
+Stessi di `proxy_mirror`: `source_node_id` (obbligatorio), `delay_from_child`, `delay_from_child_direction`, `delay_from_child_reference` (opzionali).
 
 ## Implementazione
 
@@ -177,7 +173,7 @@ calculateDesired(node: AuenNode, allNodes: AuenNode[]): string {
   if (!sourceId) return node.actual_value;
   const source = allNodes.find(n => n.id === parseInt(sourceId));
   if (!source || source.type.value_type !== 'boolean') return node.actual_value;
-  return source.actual_value === '1' ? '0' : '1';
+  return referenceValue(node, source) === '1' ? '0' : '1';
 }
 // updateActual e syncHardware: identici a ProxyMirrorStrategy
 ```

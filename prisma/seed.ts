@@ -187,7 +187,8 @@ async function main() {
   }
 
   // 3. Auen Attribute Types ()
-  const attributeTypes: { code: string; description?: string; dataType: string; options?: string }[] = [
+  // Parents must be listed before their children (parentCode is resolved to parentId during upsert).
+  const attributeTypes: { code: string; description?: string; dataType: string; options?: string; parentCode?: string }[] = [
     { code: 'delay_from_child',      description: 'Ritarda l\'avvio del padre almeno dopo N secondi che il figlio è aperto (in secondi)', dataType: 'number' },
     { code: 'source_node_id',        description: 'Attributo per nodi di tipo proxy. Indica il nodo da cui copiare i valori.',            dataType: 'auen_node' },
     { code: 'id_auditorium_of_mbs',  description: 'Id dell\'auditorium da interrogare su MBS',                                            dataType: 'number' },
@@ -203,12 +204,39 @@ async function main() {
         { value: 'off',  label: 'Off'  },
       ]),
     },
+    {
+      code: 'delay_from_child_direction',
+      description: 'Su quali transizioni applicare delay_from_child: entrambe, solo accensione (verso 1) o solo spegnimento (verso 0). Per valori non booleani vale sempre "Entrambe". Default: both',
+      dataType: 'select',
+      parentCode: 'delay_from_child',
+      options: JSON.stringify([
+        { value: 'both', label: 'Entrambe' },
+        { value: 'on',   label: 'Solo accensione' },
+        { value: 'off',  label: 'Solo spegnimento' },
+      ]),
+    },
+    {
+      code: 'delay_from_child_reference',
+      description: 'Stato dei figli (o della sorgente per i proxy) da cui il nodo calcola il proprio valore desiderato: attuale (attende che il figlio abbia applicato i propri ritardi) o desiderato (il delay parte appena il figlio vuole cambiare stato). Default: actual',
+      dataType: 'select',
+      parentCode: 'delay_from_child',
+      options: JSON.stringify([
+        { value: 'actual',  label: 'Stato attuale del figlio' },
+        { value: 'desired', label: 'Stato desiderato del figlio' },
+      ]),
+    },
   ];
   for (const at of attributeTypes) {
+    let parentId: number | null = null;
+    if (at.parentCode) {
+      const parent = await prisma.auenAttributeType.findUnique({ where: { code: at.parentCode } });
+      if (!parent) throw new Error(`Seed: parent attribute type "${at.parentCode}" not found for "${at.code}"`);
+      parentId = parent.id;
+    }
     await prisma.auenAttributeType.upsert({
       where:  { code: at.code },
-      update: { description: at.description ?? null, dataType: at.dataType, options: at.options ?? null },
-      create: { code: at.code, description: at.description ?? null, dataType: at.dataType, options: at.options ?? null },
+      update: { description: at.description ?? null, dataType: at.dataType, options: at.options ?? null, parentId },
+      create: { code: at.code, description: at.description ?? null, dataType: at.dataType, options: at.options ?? null, parentId },
     });
   }
 
@@ -225,10 +253,10 @@ async function main() {
     { category: 'node_manual_target',       name: 'Valore manuale bool',                              valueType: 'boolean', attributes: [] },
     { category: 'node_manual_target',       name: 'Valore manuale number',                            valueType: 'number',  attributes: [] },
     { category: 'node_manual_value_by_url', name: 'Valore da URL (number)',                           valueType: 'number',  attributes: [{ code: 'setpoint_url', isRequired: true }] },
-    { category: 'proxy_mirror',             name: 'Relè copiante',                                    valueType: 'boolean', attributes: [{ code: 'source_node_id',   isRequired: true }, { code: 'delay_from_child', isRequired: false }] },
-    { category: 'proxy_inverter',           name: 'Inverso',                                          valueType: 'boolean', attributes: [{ code: 'source_node_id',   isRequired: true }, { code: 'delay_from_child', isRequired: false }] },
-    { category: 'out_logic_or',             name: 'Relè comandato da OR',                             valueType: 'boolean', attributes: [{ code: 'delay_from_child', isRequired: false }, { code: 'thermal_trigger', isRequired: false }] },
-    { category: 'out_logic_and',            name: 'Relè comandato da AND',                            valueType: 'boolean', attributes: [{ code: 'delay_from_child', isRequired: false }, { code: 'thermal_trigger', isRequired: false }] },
+    { category: 'proxy_mirror',             name: 'Relè copiante',                                    valueType: 'boolean', attributes: [{ code: 'source_node_id',   isRequired: true }, { code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'delay_from_child_reference', isRequired: false }] },
+    { category: 'proxy_inverter',           name: 'Inverso',                                          valueType: 'boolean', attributes: [{ code: 'source_node_id',   isRequired: true }, { code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'delay_from_child_reference', isRequired: false }] },
+    { category: 'out_logic_or',             name: 'Relè comandato da OR',                             valueType: 'boolean', attributes: [{ code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'delay_from_child_reference', isRequired: false }, { code: 'thermal_trigger', isRequired: false }] },
+    { category: 'out_logic_and',            name: 'Relè comandato da AND',                            valueType: 'boolean', attributes: [{ code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'delay_from_child_reference', isRequired: false }, { code: 'thermal_trigger', isRequired: false }] },
     { category: 'out_thermostat',           name: 'Termostato',                                       valueType: 'thermal', attributes: [{ code: 'hysteresis',        isRequired: false }] },
     { category: 'fake',                     name: 'Raggruppatore',                                    valueType: 'boolean', attributes: [] },
   ];

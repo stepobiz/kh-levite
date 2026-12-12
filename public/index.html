@@ -377,7 +377,7 @@
       <div class="card">
         <table id="attribute-type-table">
           <thead>
-            <tr><th>ID</th><th>Code</th><th>Descrizione</th><th>Data Type</th><th>Azioni</th></tr>
+            <tr><th>ID</th><th>Code</th><th>Padre</th><th>Descrizione</th><th>Data Type</th><th>Azioni</th></tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -637,6 +637,15 @@
           <div class="form-row" style="grid-column: 1 / -1">
             <label>Descrizione</label>
             <input name="description" />
+          </div>
+          <div class="form-row" style="grid-column: 1 / -1">
+            <label>Attributo padre</label>
+            <select name="parentId" id="at-parent-select">
+              <option value="">— nessuno —</option>
+            </select>
+            <p id="at-parent-note" class="muted-text hidden" style="margin:4px 0 0;font-size:12px">
+              Questo attributo ha attributi figli: non può diventare figlio (un solo livello).
+            </p>
           </div>
           <div id="at-options-row" class="form-row hidden" style="grid-column: 1 / -1">
             <label>Opzioni (JSON)</label>

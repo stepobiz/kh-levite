@@ -41,6 +41,7 @@ export class NodeTypeMapper {
             code: entity.attribute.code,
             description: entity.attribute.description,
             dataType: entity.attribute.dataType,
+            parentId: entity.attribute.parentId ?? null,
           }
         : undefined,
     };

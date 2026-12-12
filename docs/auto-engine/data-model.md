@@ -50,10 +50,19 @@ Table auen_node {
 }
 
 Table auen_attribute_type {
-  id          integer   [pk, increment]
-  code        varchar   [unique, not null]
-  description text
-  data_type   varchar   [note: "string | number | boolean | auen_node"]
+  id                  integer   [pk, increment]
+  code                varchar   [unique, not null]
+  description         text
+  data_type           varchar   [note: "string | number | boolean | auen_node | select"]
+  options             text      [note: "JSON [{value, label}] — solo per data_type = select"]
+  parent_attribute_id integer   [null, ref: > auen_attribute_type.id, note: "Attributo padre. Gerarchia a un solo livello"]
+}
+
+Table auen_node_type_attribute {
+  node_type_id  integer   [not null, ref: > auen_node_type.id]
+  attribute_id  integer   [not null, ref: > auen_attribute_type.id]
+  is_required   boolean   [default: false]
+  indexes { (node_type_id, attribute_id) [pk] }
 }
 
 Table auen_node_attribute {
@@ -108,8 +117,22 @@ Table auen_node_tag {
 | --- | --- | --- | --- | --- |
 | `setpoint_url` | `node_manual_value_by_url` | string | **Sì** | URL che risponde con `{ "value": "..." }` |
 | `source_node_id` | `proxy_mirror`, `proxy_inverter` | auen_node | **Sì** | ID del nodo sorgente |
-| `delay_from_child` | `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverter` | number | No | Secondi di attesa su entrambe le transizioni ON e OFF |
+| `delay_from_child` | `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverter` | number | No | Secondi di attesa prima che `actual` segua `desired` (vedi [logic-engine.md](logic-engine.md#gestione-del-delay--delay_from_child)) |
+| `delay_from_child_direction` | come `delay_from_child` | select | No | Figlio di `delay_from_child`. `both` (default) / `on` (solo verso `'1'`) / `off` (solo verso `'0'`). Per valori non booleani vale sempre `both` |
+| `delay_from_child_reference` | come `delay_from_child` | select | No | Figlio di `delay_from_child`. `actual` (default) / `desired`: stato dei figli (o del sorgente per i proxy) da cui il nodo calcola il proprio desired |
 | `hysteresis` | `out_thermostat` | number | No | Soglia differenziale in gradi, default `0.5` |
+
+## Gerarchia degli attributi
+
+`auen_attribute_type.parent_attribute_id` permette di definire attributi **figli** di un altro attributo (es. `delay_from_child_direction` e `delay_from_child_reference` sono figli di `delay_from_child`). Regole, applicate dai Business entity del modulo:
+
+- **Un solo livello:** un attributo figlio non può avere figli; un attributo che ha figli non può diventare figlio; un attributo non può essere padre di sé stesso; il padre deve esistere.
+- **Cambio padre di un attributo esistente:** rifiutato se l'attributo è già associato a tipi nodo che non hanno il nuovo padre o è valorizzato su nodi che non hanno il nuovo padre.
+- **Cancellazione:** un attributo con figli non può essere cancellato — prima vanno cancellati o sganciati (`parentId = null`) i figli.
+- **Associazione al tipo nodo:** un figlio si associa a un tipo nodo solo se il padre è già associato. Rimuovendo l'associazione del padre vengono rimosse anche quelle dei figli per lo stesso tipo nodo.
+- **Valori sul nodo:** un figlio può essere valorizzato solo se sul nodo è valorizzato anche il padre (nella stessa richiesta o già presente). Cancellando il valore del padre vengono cancellati anche i valori dei figli.
+- **Obbligatorietà:** un figlio `is_required` è richiesto solo se il padre è valorizzato sul nodo.
+- **Seed:** gli attribute type di sistema dichiarano il padre con `parentCode` (risolto in `parentId` nell'upsert, i padri sono elencati prima dei figli).
 
 ## Regole sui figli
 
@@ -124,5 +147,6 @@ Table auen_node_tag {
 | `auen_node` | `iot_component_id` | Lookup per SyncEngine |
 | `auen_node_attribute` | `(node_id, attribute_id)` PK | Lookup attributi |
 | `auen_attribute_type` | `code` unique | Lookup per codice |
+| `auen_attribute_type` | `parent_attribute_id` | Lookup figli di un attributo |
 | `auen_node_tag` | `(node_id, tag_id)` PK | Lookup tag |
 | `auen_tag` | `name` unique | Lookup per nome |

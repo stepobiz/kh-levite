@@ -11,6 +11,9 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | POST | `/api/auen/node-types` | `NodeTypeDto` | Crea tipo di nodo |
 | PATCH | `/api/auen/node-types/:id` | `NodeTypeDto` | Aggiornamento parziale |
 | DELETE | `/api/auen/node-types/:id` | — | Elimina tipo di nodo |
+| GET | `/api/auen/node-types/:id/attributes` | — | Attributi associati al tipo nodo (`attribute.parentId` incluso) |
+| POST | `/api/auen/node-types/:id/attributes/:attributeId` | `{ isRequired }` | Associa (upsert) un attributo al tipo nodo. Un attributo figlio richiede il padre già associato (400) |
+| DELETE | `/api/auen/node-types/:id/attributes/:attributeId` | — | Rimuove l'associazione (204) e, se l'attributo è padre, anche quelle dei figli. 404 se non associato |
 
 > La modifica dei node type può essere bloccata dalla configurazione `allow_node_type_edit = false`.
 
@@ -36,10 +39,12 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | GET | `/api/auen/attribute-types` | — | Lista tutti i tipi di attributo |
 | POST | `/api/auen/attribute-types` | `AttributeTypeDto` | Crea tipo di attributo |
 | PATCH | `/api/auen/attribute-types/:id` | `AttributeTypeDto` | Aggiornamento parziale |
-| DELETE | `/api/auen/attribute-types/:id` | — | Elimina tipo di attributo |
-| GET | `/api/auen/nodes/:id/attributes` | — | Lista attributi del nodo |
-| PUT | `/api/auen/nodes/:id/attributes/:attributeId` | `NodeAttributeDto` | Imposta valore attributo (upsert) |
-| DELETE | `/api/auen/nodes/:id/attributes/:attributeId` | — | Rimuove attributo dal nodo |
+| DELETE | `/api/auen/attribute-types/:id` | — | Elimina tipo di attributo. 400 se ha attributi figli |
+| GET | `/api/auen/nodes/:id/attributes` | — | Lista attributi del nodo (`attribute.parentId` incluso) |
+| PUT | `/api/auen/nodes/:id/attributes/:attributeId` | `NodeAttributeDto` | Imposta valore attributo (upsert). Un attributo figlio richiede il padre già valorizzato sul nodo (400) |
+| DELETE | `/api/auen/nodes/:id/attributes/:attributeId` | — | Rimuove attributo dal nodo e, se è padre, anche i valori dei figli. 404 se non valorizzato |
+
+> Gerarchia attributi: vedi [data-model.md](data-model.md#gerarchia-degli-attributi). In `POST`/`PATCH /api/auen/nodes` con lista `attributes` ogni figlio deve avere il padre nella stessa lista (400), e un figlio `isRequired` è richiesto solo se il padre è presente.
 
 ## 4.4 Tag — /api/auen/tags e /api/auen/nodes/:id/tags
 
@@ -122,7 +127,10 @@ Sposta il nodo avanti o indietro tra i siblings (nodi con stesso `parent_id`).
 | --- | --- | --- | --- |
 | `code` | string | **Sì** | |
 | `description` | string | No | |
-| `data_type` | string | **Sì** | `string`, `number`, `boolean`, `auen_node` |
+| `data_type` | string | **Sì** | `string`, `number`, `boolean`, `auen_node`, `select` |
+| `options` | string | No | JSON `[{value, label}]`, obbligatorio e non vuoto per `select` |
+| `parentId` | number \| null | No | Id dell'attributo padre (un solo livello). `null` = sgancia dal padre. In PATCH viene modificato solo se presente |
+| `parentCode` | string \| null | — | Solo output: codice dell'attributo padre |
 
 ### NodeAttributeDto
 

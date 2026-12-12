@@ -186,7 +186,7 @@ async function openNodeModal(id = null) {
     createAttrsSection.classList.add('hidden');
     document.getElementById('node-create-attrs-list').innerHTML = '';
     renderNodeAttributesList(node.id, node.attributes || []);
-    populateAttrTypeSelect();
+    populateAttrTypeSelect(node.attributes || []);
     document.getElementById('attr-type-select').value = '';
     document.getElementById('attr-value-input').value = '';
     document.getElementById('attr-value-input').classList.remove('hidden');
@@ -219,12 +219,14 @@ async function openChildNodeModal(parentId) {
     `Nuovo figlio di ${esc(parent?.code ?? `#${parentId}`)}`;
 }
 
-function populateAttrTypeSelect() {
+function populateAttrTypeSelect(nodeAttributes) {
   const select = document.getElementById('attr-type-select');
+  const setIds = new Set(nodeAttributes.map(a => a.attributeId));
+  const available = auenAttributeTypes.filter(at => at.parentId == null || setIds.has(at.parentId));
   select.innerHTML = '<option value="">— seleziona attributo —</option>' +
-    auenAttributeTypes.map(at =>
-      `<option value="${at.id}">${esc(at.code)} (${esc(at.dataType)})</option>`
-    ).join('');
+    orderAttrsByHierarchy(available, at => at.id, at => at.parentId ?? null)
+      .map(({ item, isChild }) => attrTypeOptionHtml(item, isChild))
+      .join('');
 }
 
 function onAttrTypeChange() {
@@ -278,17 +280,18 @@ function renderNodeAttributesList(nodeId, attributes) {
     container.innerHTML = '<p class="muted-text attr-empty">Nessun attributo</p>';
     return;
   }
+  const ordered = orderAttrsByHierarchy(attributes, a => a.attributeId, a => a.attribute?.parentId ?? null);
   container.innerHTML = `
     <table class="attr-table">
       <thead><tr><th>Attributo</th><th>Valore</th><th></th></tr></thead>
       <tbody>
-        ${attributes.map(a => {
+        ${ordered.map(({ item: a, isChild }) => {
           const displayValue = a.attribute?.dataType === 'auen_node'
             ? esc(auenNodes.find(n => n.id === Number(a.value))?.code ?? a.value)
             : esc(a.value);
           return `
           <tr>
-            <td>${esc(a.attribute?.code ?? `#${a.attributeId}`)}</td>
+            <td${isChild ? ' class="attr-child-label"' : ''}>${esc(a.attribute?.code ?? `#${a.attributeId}`)}</td>
             <td id="aval-${a.attributeId}"
                 data-raw="${esc(a.value)}"
                 data-dtype="${esc(a.attribute?.dataType ?? '')}">
@@ -350,7 +353,7 @@ async function saveNodeAttr(nodeId, attrId) {
     if (res.ok) {
       await refreshNodeAttributes(nodeId);
     } else {
-      showToast('Errore salvataggio attributo', true);
+      showToast(await apiErrorMessage(res, 'Errore salvataggio attributo'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -385,7 +388,7 @@ async function addNodeAttribute() {
       if (attrSelect) { attrSelect.classList.add('hidden'); attrSelect.value = ''; }
       await refreshNodeAttributes(Number(nodeId));
     } else {
-      showToast('Errore aggiunta attributo', true);
+      showToast(await apiErrorMessage(res, 'Errore aggiunta attributo'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -393,13 +396,18 @@ async function addNodeAttribute() {
 }
 
 async function removeNodeAttribute(nodeId, attributeId) {
-  if (!confirm('Rimuovere questo attributo?')) return;
+  const node = auenNodes.find(n => n.id === nodeId);
+  const children = (node?.attributes || []).filter(a => a.attribute?.parentId === attributeId);
+  const msg = children.length > 0
+    ? `Rimuovere questo attributo?\nVerranno cancellati anche i valori degli attributi figli: ${children.map(a => a.attribute?.code ?? `#${a.attributeId}`).join(', ')}`
+    : 'Rimuovere questo attributo?';
+  if (!confirm(msg)) return;
   try {
     const res = await fetch(`/api/auen/nodes/${nodeId}/attributes/${attributeId}`, { method: 'DELETE' });
     if (res.ok) {
       await refreshNodeAttributes(nodeId);
     } else {
-      showToast('Errore rimozione attributo', true);
+      showToast(await apiErrorMessage(res, 'Errore rimozione attributo'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -413,6 +421,11 @@ async function refreshNodeAttributes(nodeId) {
     renderNodeAttributesList(nodeId, attributes);
     const node = auenNodes.find(n => n.id === nodeId);
     if (node) node.attributes = attributes;
+    const attrTypeSel = document.getElementById('attr-type-select');
+    const selected = attrTypeSel.value;
+    populateAttrTypeSelect(attributes);
+    attrTypeSel.value = [...attrTypeSel.options].some(o => o.value === selected) ? selected : '';
+    if (attrTypeSel.value !== selected) onAttrTypeChange();
   } catch {
     showToast('Errore aggiornamento attributi', true);
   }
@@ -576,11 +589,12 @@ async function _loadNodeTypeAttrsForCreate(typeId, category) {
     if (required.length === 0 && optional.length === 0) {
       html += '<p class="muted-text attr-empty">Nessun attributo previsto per questo tipo</p>';
     } else {
-      required.forEach(a => { html += _attrInputRow(a, true); });
-      optional.forEach(a => { html += _attrInputRow(a, false); });
+      orderAttrsByHierarchy([...required, ...optional], a => a.attributeId, a => a.attribute?.parentId ?? null)
+        .forEach(({ item: a }) => { html += _attrInputRow(a, a.isRequired); });
     }
 
     listEl.innerHTML = html;
+    _syncCreateChildAttrs();
     section.classList.remove('hidden');
   } catch {
     section.classList.add('hidden');
@@ -591,20 +605,24 @@ async function _loadNodeTypeAttrsForCreate(typeId, category) {
 function _attrInputRow(a, isRequired) {
   const code = esc(a.attribute?.code ?? `#${a.attributeId}`);
   const dataType = a.attribute?.dataType ?? 'string';
+  const parentId = a.attribute?.parentId ?? null;
   const reqMark = isRequired ? '<span class="required">*</span>' : '';
   const inputId = `node-create-attr-${a.attributeId}`;
+  const attrs = `id="${inputId}" data-attr-id="${a.attributeId}" data-required="${isRequired}"`
+    + (parentId != null ? ` data-parent-attr-id="${parentId}"` : '')
+    + ' oninput="_syncCreateChildAttrs()"';
   let input;
   if (dataType === 'boolean') {
-    input = `<select id="${inputId}" data-attr-id="${a.attributeId}" data-required="${isRequired}">
+    input = `<select ${attrs}>
       <option value="">— seleziona —</option>
       <option value="1">ON (1)</option>
       <option value="0">OFF (0)</option>
     </select>`;
   } else if (dataType === 'number') {
-    input = `<input id="${inputId}" type="number" step="any" placeholder="0" data-attr-id="${a.attributeId}" data-required="${isRequired}" />`;
+    input = `<input ${attrs} type="number" step="any" placeholder="0" />`;
   } else if (dataType === 'auen_node') {
     const opts = _buildParentOptions(auenNodes, null, 0).join('');
-    input = `<select id="${inputId}" data-attr-id="${a.attributeId}" data-required="${isRequired}">
+    input = `<select ${attrs}>
       <option value="">— seleziona nodo —</option>${opts}</select>`;
   } else if (dataType === 'select') {
     const attrType = auenAttributeTypes.find(x => x.id === a.attributeId);
@@ -613,12 +631,29 @@ function _attrInputRow(a, isRequired) {
       const parsed = JSON.parse(attrType?.options ?? '[]');
       optsHtml = parsed.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
     } catch { /* empty */ }
-    input = `<select id="${inputId}" data-attr-id="${a.attributeId}" data-required="${isRequired}">
+    input = `<select ${attrs}>
       <option value="">— seleziona —</option>${optsHtml}</select>`;
   } else {
-    input = `<input id="${inputId}" type="text" data-attr-id="${a.attributeId}" data-required="${isRequired}" />`;
+    input = `<input ${attrs} type="text" />`;
   }
-  return `<div class="form-row"><label>${code} ${reqMark}</label>${input}</div>`;
+  if (parentId == null) {
+    return `<div class="form-row"><label>${code} ${reqMark}</label>${input}</div>`;
+  }
+  const parentCode = auenAttributeTypes.find(x => x.id === parentId)?.code ?? `#${parentId}`;
+  return `<div class="form-row attr-create-child"><label>└ ${code} ${reqMark}</label>${input}
+    <span class="muted-text attr-child-note" style="font-size:11px">Richiede un valore per ${esc(parentCode)}</span></div>`;
+}
+
+function _syncCreateChildAttrs() {
+  const list = document.getElementById('node-create-attrs-list');
+  if (!list) return;
+  list.querySelectorAll('[data-parent-attr-id]').forEach(el => {
+    const parentEl = list.querySelector(`[data-attr-id="${el.dataset.parentAttrId}"]`);
+    const enabled = !!parentEl && parentEl.value !== '';
+    el.disabled = !enabled;
+    if (!enabled) el.value = '';
+    el.closest('.form-row')?.querySelector('.attr-child-note')?.classList.toggle('hidden', enabled);
+  });
 }
 
 function onIsLogicalChange() {
@@ -644,7 +679,8 @@ async function handleNodeSubmit(e) {
   };
 
   if (!id && !cloneFromId) {
-    const attrInputs = document.querySelectorAll('#node-create-attrs-list [data-attr-id]');
+    _syncCreateChildAttrs();
+    const attrInputs = [...document.querySelectorAll('#node-create-attrs-list [data-attr-id]')].filter(el => !el.disabled);
     const attributes = [];
     for (const el of attrInputs) {
       const val = el.value;
@@ -682,7 +718,7 @@ async function handleNodeSubmit(e) {
       renderTopology();
       renderUserTopology();
     } else {
-      showToast('Errore durante il salvataggio', true);
+      showToast(await apiErrorMessage(res, 'Errore durante il salvataggio'), true);
     }
   } catch {
     showToast('Errore di rete', true);
