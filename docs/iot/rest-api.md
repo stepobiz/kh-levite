@@ -8,7 +8,7 @@
 | GET | `/api/iot/devices/:id` | — | Singolo dispositivo |
 | POST | `/api/iot/devices` | `DeviceDto` | Crea dispositivo |
 | PATCH | `/api/iot/devices/:id` | `DeviceDto` | Aggiornamento parziale |
-| DELETE | `/api/iot/devices/:id` | — | Elimina dispositivo (cascade: componenti e telemetria) |
+| DELETE | `/api/iot/devices/:id` | — | Elimina dispositivo (cascade: componenti e telemetria). 404 se inesistente |
 
 ## 4.2 Componenti — /api/iot/devices/:deviceId/components
 
@@ -20,7 +20,7 @@ Tutte le operazioni di scrittura e di dettaglio sui component sono scoped sotto 
 | POST | `/api/iot/devices/:deviceId/components` | `DeviceComponentDto` | Crea componente nel device |
 | GET | `/api/iot/devices/:deviceId/components/:id` | — | Singolo componente |
 | PATCH | `/api/iot/devices/:deviceId/components/:id` | `DeviceComponentDto` | Aggiornamento parziale |
-| DELETE | `/api/iot/devices/:deviceId/components/:id` | — | Elimina componente (cascade: telemetria) |
+| DELETE | `/api/iot/devices/:deviceId/components/:id` | — | Elimina componente (cascade: telemetria). 404 se inesistente |
 | GET | `/api/iot/devices/:deviceId/components/:id/telemetry?limit=N` | — | Log telemetria (default 100, `createdAt DESC`) |
 | GET | `/api/iot/devices/:deviceId/components/:id/telemetry/latest` | — | Ultimo log — usare per conoscere lo stato attuale del component |
 | POST | `/api/iot/devices/:deviceId/components/:id/command` | `CommandDto` | Imposta un comando pendente sul component; restituisce il `DeviceComponentDto` aggiornato |

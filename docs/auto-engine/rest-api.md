@@ -10,7 +10,7 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | GET | `/api/auen/node-types/:id` | — | Singolo tipo di nodo |
 | POST | `/api/auen/node-types` | `NodeTypeDto` | Crea tipo di nodo |
 | PATCH | `/api/auen/node-types/:id` | `NodeTypeDto` | Aggiornamento parziale |
-| DELETE | `/api/auen/node-types/:id` | — | Elimina tipo di nodo |
+| DELETE | `/api/auen/node-types/:id` | — | Elimina tipo di nodo e, in cascata, le sue associazioni con gli attributi. 400 se usato da nodi, 404 se inesistente |
 | GET | `/api/auen/node-types/:id/attributes` | — | Attributi associati al tipo nodo (`attribute.parentId` incluso) |
 | POST | `/api/auen/node-types/:id/attributes/:attributeId` | `{ isRequired }` | Associa (upsert) un attributo al tipo nodo. Un attributo figlio richiede il padre già associato (400) |
 | DELETE | `/api/auen/node-types/:id/attributes/:attributeId` | — | Rimuove l'associazione (204) e, se l'attributo è padre, anche quelle dei figli. 404 se non associato |
@@ -25,7 +25,7 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | GET | `/api/auen/nodes/:id` | — | Singolo nodo |
 | POST | `/api/auen/nodes` | `NodeDto` | Crea nodo |
 | PATCH | `/api/auen/nodes/:id` | `NodeDto` | Aggiornamento parziale (type_id non modificabile) |
-| DELETE | `/api/auen/nodes/:id` | — | Elimina nodo con tutti i suoi discendenti (cascade atomico) |
+| DELETE | `/api/auen/nodes/:id` | — | Elimina nodo con tutti i suoi discendenti (cascade atomico, inclusi tag e valori attributo). 404 se inesistente |
 | PATCH | `/api/auen/nodes/:id/parent` | `SetParentDto` | Imposta parent del nodo |
 | DELETE | `/api/auen/nodes/:id/parent` | — | Rimuove parent (nodo diventa radice) |
 | PATCH | `/api/auen/nodes/:id/order` | `ReorderDto` | Sposta il nodo avanti o indietro tra i siblings |
@@ -39,7 +39,7 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | GET | `/api/auen/attribute-types` | — | Lista tutti i tipi di attributo |
 | POST | `/api/auen/attribute-types` | `AttributeTypeDto` | Crea tipo di attributo |
 | PATCH | `/api/auen/attribute-types/:id` | `AttributeTypeDto` | Aggiornamento parziale |
-| DELETE | `/api/auen/attribute-types/:id` | — | Elimina tipo di attributo. 400 se ha attributi figli |
+| DELETE | `/api/auen/attribute-types/:id` | — | Elimina tipo di attributo. 400 se ha attributi figli, se è associato a tipi nodo o se è valorizzato su nodi; 404 se inesistente |
 | GET | `/api/auen/nodes/:id/attributes` | — | Lista attributi del nodo (`attribute.parentId` incluso) |
 | PUT | `/api/auen/nodes/:id/attributes/:attributeId` | `NodeAttributeDto` | Imposta valore attributo (upsert). Un attributo figlio richiede il padre già valorizzato sul nodo (400) |
 | DELETE | `/api/auen/nodes/:id/attributes/:attributeId` | — | Rimuove attributo dal nodo e, se è padre, anche i valori dei figli. 404 se non valorizzato |
@@ -52,11 +52,24 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | --- | --- | --- | --- |
 | GET | `/api/auen/tags` | — | Lista tutti i tag disponibili |
 | POST | `/api/auen/tags` | `TagDto` | Crea tag |
-| DELETE | `/api/auen/tags/:id` | — | Elimina tag |
+| DELETE | `/api/auen/tags/:id` | — | Elimina tag e le sue associazioni ai nodi. 404 se inesistente |
 | GET | `/api/auen/nodes/:id/tags` | — | Lista tag del nodo |
 | PUT | `/api/auen/nodes/:id/tags/:tagId` | — | Aggiunge tag al nodo (upsert) |
-| DELETE | `/api/auen/nodes/:id/tags/:tagId` | — | Rimuove tag dal nodo |
+| DELETE | `/api/auen/nodes/:id/tags/:tagId` | — | Rimuove tag dal nodo (risposta senza body). 404 se nodo inesistente o tag non associato |
 | GET | `/api/auen/nodes?tagId=X` | — | Filtra nodi per tag |
+
+## Vincoli referenziali sulle DELETE
+
+Le DELETE non restituiscono mai 500 per vincoli di integrità: i controlli sono nel business e rispondono 400 con il motivo.
+
+| Endpoint | Condizione | Status | Messaggio |
+| --- | --- | --- | --- |
+| `DELETE /api/auen/node-types/:id` | nodi di quel tipo | 400 | `NodeType {id} is used by {n} node(s): delete them or change their type first` |
+| `DELETE /api/auen/attribute-types/:id` | attributi figli | 400 | `AttributeType {id} has child attributes: delete or detach them first` |
+| `DELETE /api/auen/attribute-types/:id` | associato a tipi nodo | 400 | `AttributeType {id} is associated to node types ["{name}" (id {x}), ...]: remove the associations first` |
+| `DELETE /api/auen/attribute-types/:id` | valorizzato su nodi | 400 | `AttributeType {id} has values on {n} node(s): remove them first` |
+
+Le associazioni tipo nodo ↔ attributo sono configurazione del tipo: la DELETE del tipo nodo le rimuove in cascata (atomicamente).
 
 ## 4.5 Statistiche processi — /api/infra/process-stats
 

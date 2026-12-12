@@ -285,7 +285,8 @@ export class NodeBusiness {
 
   async removeTag(nodeId: number, tagId: number) {
     await this._findNodeEntity(nodeId);
-    return this.repository.removeTag(nodeId, tagId);
+    const { count } = await this.repository.removeTag(nodeId, tagId);
+    if (count === 0) throw new NotFoundException(`Tag ${tagId} is not associated to node ${nodeId}`);
   }
 
   private async _findNodeEntity(id: number) {

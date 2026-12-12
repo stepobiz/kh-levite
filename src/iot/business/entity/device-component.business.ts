@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DeviceComponentDto } from 'src/iot/dto/device-component.dto';
 import { DeviceComponentRepository } from './device-component.repository';
 import { DeviceComponentMapper } from './device-component.mapper';
@@ -62,6 +62,7 @@ export class DeviceComponentBusiness {
   }
 
   async delete(id: number): Promise<void> {
+    if (!(await this.repository.findById(id))) throw new NotFoundException(`DeviceComponent ${id} not found`);
     await this.telemetryLogRepository.deleteByComponentId(id);
     await this.repository.delete(id);
   }

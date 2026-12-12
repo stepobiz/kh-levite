@@ -54,7 +54,11 @@ export class NodeTypeBusiness {
 
   async delete(id: number): Promise<void> {
     await this.findById(id);
-    await this.repository.delete(id);
+    const nodeCount = await this.repository.countNodes(id);
+    if (nodeCount > 0) {
+      throw new BadRequestException(`NodeType ${id} is used by ${nodeCount} node(s): delete them or change their type first`);
+    }
+    await this.repository.deleteWithAttributes(id);
   }
 
   async findAttributes(nodeTypeId: number): Promise<NodeTypeAttributeDto[]> {

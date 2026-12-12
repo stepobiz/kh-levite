@@ -22,8 +22,15 @@ export class NodeTypeRepository {
     return this.prisma.auenNodeType.update({ where: { id }, data });
   }
 
-  delete(id: number) {
-    return this.prisma.auenNodeType.delete({ where: { id } });
+  countNodes(id: number) {
+    return this.prisma.auenNode.count({ where: { typeId: id } });
+  }
+
+  deleteWithAttributes(id: number) {
+    return this.prisma.$transaction([
+      this.prisma.auenNodeTypeAttribute.deleteMany({ where: { nodeTypeId: id } }),
+      this.prisma.auenNodeType.delete({ where: { id } }),
+    ]);
   }
 
   findAttributes(nodeTypeId: number) {

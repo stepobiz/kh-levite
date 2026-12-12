@@ -224,9 +224,7 @@ export class NodeRepository {
   }
 
   removeTag(nodeId: number, tagId: number) {
-    return this.prisma.auenNodeTag.delete({
-      where: { nodeId_tagId: { nodeId, tagId } },
-    });
+    return this.prisma.auenNodeTag.deleteMany({ where: { nodeId, tagId } });
   }
 
   async reorder(id: number, direction: 'up' | 'down') {

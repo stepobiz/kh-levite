@@ -20,6 +20,19 @@ export class AttributeTypeRepository {
     return this.prisma.auenAttributeType.count({ where: { parentId: id } });
   }
 
+  async findAssociatedNodeTypes(attributeId: number) {
+    const rows = await this.prisma.auenNodeTypeAttribute.findMany({
+      where: { attributeId },
+      select: { nodeType: { select: { id: true, name: true } } },
+      orderBy: { nodeTypeId: 'asc' },
+    });
+    return rows.map(r => r.nodeType);
+  }
+
+  countNodeValues(attributeId: number) {
+    return this.prisma.auenNodeAttribute.count({ where: { attributeId } });
+  }
+
   countNodeTypeAssociationsWithoutParent(attributeId: number, parentId: number) {
     return this.prisma.auenNodeTypeAttribute.count({
       where: { attributeId, nodeType: { nodeTypeAttributes: { none: { attributeId: parentId } } } },

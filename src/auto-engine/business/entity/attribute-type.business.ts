@@ -40,6 +40,15 @@ export class AttributeTypeBusiness {
     if (await this.repository.countChildren(id) > 0) {
       throw new BadRequestException(`AttributeType ${id} has child attributes: delete or detach them first`);
     }
+    const nodeTypes = await this.repository.findAssociatedNodeTypes(id);
+    if (nodeTypes.length > 0) {
+      const list = nodeTypes.map(nt => `"${nt.name}" (id ${nt.id})`).join(', ');
+      throw new BadRequestException(`AttributeType ${id} is associated to node types [${list}]: remove the associations first`);
+    }
+    const nodeCount = await this.repository.countNodeValues(id);
+    if (nodeCount > 0) {
+      throw new BadRequestException(`AttributeType ${id} has values on ${nodeCount} node(s): remove them first`);
+    }
     await this.repository.delete(id);
   }
 
