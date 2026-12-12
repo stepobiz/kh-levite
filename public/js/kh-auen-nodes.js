@@ -142,6 +142,11 @@ function _buildParentOptions(nodes, parentId, depth) {
   return lines;
 }
 
+let nodeModalMode = 'edit';
+let nodeActiveTab = 'main';
+let nodeWizardStep = 1;
+let nodeCreateAttrsTypeId = null;
+
 async function openNodeModal(id = null) {
   const node = id != null ? auenNodes.find(n => n.id === id) : null;
 
@@ -164,49 +169,106 @@ async function openNodeModal(id = null) {
   form.parentId.value = node?.parentId ?? '';
   const isLogicalChk = document.getElementById('node-is-logical');
   if (isLogicalChk) isLogicalChk.checked = node?.isLogical ?? false;
-  const isFakeNode = node?.type?.category === 'fake';
-  const isLogicalRow = isLogicalChk?.closest('.form-row');
-  if (isLogicalRow) isLogicalRow.style.display = isFakeNode ? 'none' : '';
-
-  await _populateIotComponentSearch(form, node);
+  _syncIsLogicalRow();
 
   document.getElementById('node-type-select').disabled = id != null && !nodeTypeEditAllowed;
 
   document.getElementById('node-modal-title').textContent =
     node ? `Modifica — ${node.code ?? `#${node.id}`}` : 'Nuovo Nodo';
 
-  const attrSection = document.getElementById('node-attributes-section');
-  const attrHint = document.getElementById('node-attributes-hint');
-  const tagSection = document.getElementById('node-tags-section');
-  const createAttrsSection = document.getElementById('node-create-attrs-section');
+  nodeCreateAttrsTypeId = null;
+  document.getElementById('node-create-attrs-list').innerHTML = '';
+
   if (node) {
-    attrSection.classList.remove('hidden');
-    tagSection.classList.remove('hidden');
-    attrHint.classList.add('hidden');
-    createAttrsSection.classList.add('hidden');
-    document.getElementById('node-create-attrs-list').innerHTML = '';
-    renderNodeAttributesList(node.id, node.attributes || []);
-    populateAttrTypeSelect(node.attributes || []);
+    _fillNodeEditTabs(node);
     document.getElementById('attr-type-select').value = '';
     document.getElementById('attr-value-input').value = '';
     document.getElementById('attr-value-input').classList.remove('hidden');
+    document.getElementById('attr-select-input').classList.add('hidden');
     const attrNodeSel = document.getElementById('attr-node-select');
     attrNodeSel.classList.add('hidden');
     attrNodeSel.value = '';
-    renderNodeTagsList(node.id, node.tags || []);
-    populateTagNodeSelect(node.id);
+    _setNodeModalMode('edit');
   } else {
-    attrSection.classList.add('hidden');
-    tagSection.classList.add('hidden');
-    attrHint.classList.add('hidden');
-    createAttrsSection.classList.add('hidden');
-    document.getElementById('node-create-attrs-list').innerHTML = '';
+    _setNodeModalMode('create');
   }
 
-  const deleteBtn = document.getElementById('node-delete-btn');
-  if (deleteBtn) deleteBtn.classList.toggle('hidden', id == null);
-
   document.getElementById('node-modal').classList.add('show');
+}
+
+function _fillNodeEditTabs(node) {
+  renderNodeAttributesList(node.id, node.attributes || []);
+  populateAttrTypeSelect(node.attributes || []);
+  renderNodeTagsList(node.id, node.tags || []);
+  populateTagNodeSelect(node.id);
+  const canLink = node.isLogical === false && NC_LINKABLE_CATEGORIES.includes(node.type?.category);
+  document.getElementById('node-tab-btn-component').classList.toggle('hidden', !canLink);
+}
+
+function _setNodeModalMode(mode) {
+  nodeModalMode = mode;
+  const isEdit = mode === 'edit';
+  document.getElementById('node-tabs').classList.toggle('hidden', !isEdit);
+  document.getElementById('node-wizard-steps').classList.toggle('hidden', mode !== 'create');
+  document.getElementById('node-delete-btn').classList.toggle('hidden', !isEdit);
+  document.getElementById('node-cancel-btn').textContent = isEdit ? 'Chiudi' : 'Annulla';
+  if (isEdit) switchNodeTab('main');
+  else _setNodeWizardStep(1);
+}
+
+function _showNodePanel(panel) {
+  document.querySelectorAll('#node-form .kh-tab-panel').forEach(el =>
+    el.classList.toggle('hidden', el.dataset.panel !== panel));
+}
+
+function switchNodeTab(tab) {
+  nodeActiveTab = tab;
+  document.querySelectorAll('#node-tabs .kh-tab').forEach(el =>
+    el.classList.toggle('active', el.dataset.tab === tab));
+  _showNodePanel(tab);
+  const submitBtn = document.getElementById('node-submit-btn');
+  submitBtn.textContent = 'Salva';
+  submitBtn.classList.toggle('hidden', tab !== 'main');
+  document.getElementById('node-wizard-back-btn').classList.add('hidden');
+  document.getElementById('node-wizard-next-btn').classList.add('hidden');
+  if (tab === 'component') {
+    const nodeId = Number(document.getElementById('node-form').recordId.value);
+    _loadNodeComponentTab(nodeId);
+  }
+}
+
+function _setNodeWizardStep(step) {
+  nodeWizardStep = step;
+  const isClone = nodeModalMode === 'clone';
+  document.querySelectorAll('#node-wizard-steps .kh-step').forEach(el => {
+    const n = Number(el.dataset.step);
+    el.classList.toggle('active', n === step);
+    el.classList.toggle('done', n < step);
+  });
+  _showNodePanel(step === 1 ? 'main' : 'create-attrs');
+  const submitBtn = document.getElementById('node-submit-btn');
+  submitBtn.textContent = isClone ? 'Clona' : 'Crea';
+  submitBtn.classList.toggle('hidden', !isClone && step === 1);
+  document.getElementById('node-wizard-back-btn').classList.toggle('hidden', isClone || step === 1);
+  document.getElementById('node-wizard-next-btn').classList.toggle('hidden', isClone || step !== 1);
+}
+
+async function nodeWizardNext() {
+  const panel = document.querySelector('#node-form .kh-tab-panel[data-panel="main"]');
+  const invalid = [...panel.querySelectorAll('input, select')].find(el => !el.checkValidity());
+  if (invalid) { invalid.reportValidity(); return; }
+  const typeId = Number(document.getElementById('node-type-select').value);
+  if (typeId !== nodeCreateAttrsTypeId) {
+    const nt = auenNodeTypes.find(t => t.id === typeId);
+    const ok = await _loadNodeTypeAttrsForCreate(typeId, nt?.category ?? '');
+    if (!ok) return;
+    nodeCreateAttrsTypeId = typeId;
+  }
+  _setNodeWizardStep(2);
+}
+
+function nodeWizardBack() {
+  _setNodeWizardStep(1);
 }
 
 async function openChildNodeModal(parentId) {
@@ -216,7 +278,7 @@ async function openChildNodeModal(parentId) {
   document.getElementById('node-parent-select').disabled = true;
   const parent = auenNodes.find(n => n.id === parentId);
   document.getElementById('node-modal-title').textContent =
-    `Nuovo figlio di ${esc(parent?.code ?? `#${parentId}`)}`;
+    `Nuovo figlio di ${parent?.code ?? `#${parentId}`}`;
 }
 
 function populateAttrTypeSelect(nodeAttributes) {
@@ -431,174 +493,113 @@ async function refreshNodeAttributes(nodeId) {
   }
 }
 
-function _iotDeviceName(comp) {
-  if (!comp) return '?';
-  // Prefer nested device (included by the mapper), fall back to devicesList lookup
-  if (comp.device?.deviceName) return comp.device.deviceName;
-  const dev = devicesList.find(d => d.id === comp.deviceId);
-  return dev?.deviceName ?? String(comp.deviceId ?? '?');
-}
-
-function _iotCompLabel(comp) {
-  return `${comp.componentName ?? `#${comp.id}`} (${_iotDeviceName(comp)})`;
-}
-
-async function _ensureComponentsLoaded() {
-  if (componentsList.length > 0) return;
-  // Devices must be loaded first
-  if (devicesList.length === 0) {
-    try {
-      const res = await fetch('/api/iot/devices');
-      devicesList = res.ok ? await res.json() : [];
-    } catch { devicesList = []; }
+async function _loadNodeComponentTab(nodeId) {
+  const select = document.getElementById('node-component-select');
+  const errorEl = document.getElementById('node-component-error');
+  errorEl.classList.add('hidden');
+  errorEl.textContent = '';
+  select.innerHTML = '<option value="">Caricamento…</option>';
+  select.disabled = true;
+  try {
+    const res = await fetch('/api/iot/components');
+    if (!res.ok) throw new Error();
+    ncComponents = await res.json();
+  } catch {
+    showToast('Errore caricamento componenti', true);
   }
-  await fetchComponents();
+  _renderNodeComponentTab(nodeId);
 }
 
-async function _populateIotComponentSearch(form, node) {
-  const section = document.getElementById('node-iot-component-section');
-  const searchInput = document.getElementById('node-iot-component-search');
-  const hiddenInput = document.getElementById('node-iot-component-id');
-  if (!section || !searchInput || !hiddenInput) return;
+function _renderNodeComponentTab(nodeId, selectedValue) {
+  const node = auenNodes.find(n => n.id === nodeId);
+  const currentId = node?.iotComponentId ?? null;
+  const current = currentId != null ? ncComponents.find(c => c.id === currentId) : null;
+  document.getElementById('node-component-current').textContent =
+    currentId == null ? '—' : current ? _ncCompLabel(current) : `#${currentId}`;
+  const selected = selectedValue ?? (currentId != null ? String(currentId) : '');
+  const sortedComps = [...ncComponents].sort((a, b) => _ncCompLabel(a).localeCompare(_ncCompLabel(b)));
+  const select = document.getElementById('node-component-select');
+  select.innerHTML = '<option value="">— nessuno —</option>' + sortedComps.map(c =>
+    `<option value="${c.id}"${String(c.id) === selected ? ' selected' : ''}>${esc(_ncOptionLabel(c, nodeId))}</option>`
+  ).join('');
+  select.disabled = false;
+}
 
-  const category = node?.type?.category ?? '';
-  const isLogical = node?.isLogical ?? false;
-  const show = !isLogical && (category.startsWith('in_') || category.startsWith('out_') || category.startsWith('proxy_'));
-  section.classList.toggle('hidden', !show);
-
-  if (show) await _ensureComponentsLoaded();
-
-  if (node?.iotComponentId) {
-    const comp = componentsList.find(c => c.id === node.iotComponentId);
-    searchInput.value = comp ? _iotCompLabel(comp) : `#${node.iotComponentId}`;
-    hiddenInput.value = String(node.iotComponentId);
-  } else {
-    searchInput.value = '';
-    hiddenInput.value = '';
+async function saveNodeComponentFromModal() {
+  const nodeId = Number(document.getElementById('node-form').recordId.value);
+  if (!nodeId) return;
+  const value = document.getElementById('node-component-select').value;
+  const errorEl = document.getElementById('node-component-error');
+  const node = auenNodes.find(n => n.id === nodeId);
+  const label = node?.code ?? `#${nodeId}`;
+  try {
+    const res = await fetch(`/api/auen/nodes/${nodeId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ iotComponentId: value ? Number(value) : null }),
+    });
+    if (res.ok) {
+      errorEl.classList.add('hidden');
+      errorEl.textContent = '';
+      showToast(value ? `Nodo ${label} collegato` : `Nodo ${label} scollegato`);
+      const updated = await res.json().catch(() => null);
+      const idx = auenNodes.findIndex(n => n.id === nodeId);
+      if (updated && idx !== -1) auenNodes[idx] = { ...auenNodes[idx], ...updated };
+      renderAuenNodes();
+      await _loadNodeComponentTab(nodeId);
+    } else {
+      const msg = await apiErrorMessage(res, 'Errore durante il salvataggio');
+      errorEl.textContent = msg;
+      errorEl.classList.remove('hidden');
+      showToast(msg, true);
+      _renderNodeComponentTab(nodeId, value);
+    }
+  } catch {
+    showToast('Errore di rete', true);
   }
-  document.getElementById('node-iot-component-dropdown')?.classList.add('hidden');
 }
 
-function _renderIotDropdown(items) {
-  const dropdown = document.getElementById('node-iot-component-dropdown');
-  if (!dropdown) return;
-  if (items.length === 0) {
-    dropdown.innerHTML = '<li class="iot-search-empty">Nessun risultato</li>';
-    dropdown.classList.remove('hidden');
-    return;
-  }
-  dropdown.innerHTML = items.map(c => {
-    const label = _iotCompLabel(c);
-    return `<li class="iot-search-item" onmousedown="selectIotComponent(${c.id}, '${esc(label)}')">
-      <span class="iot-item-name">${esc(c.componentName ?? `#${c.id}`)}</span>
-      <span class="iot-item-device">${esc(_iotDeviceName(c))}</span>
-    </li>`;
-  }).join('') + '<li class="iot-search-clear" onmousedown="clearIotComponent()">— Nessuno —</li>';
-  dropdown.classList.remove('hidden');
-}
-
-function onIotComponentSearch() {
-  const query = (document.getElementById('node-iot-component-search')?.value ?? '').toLowerCase();
-  const hiddenInput = document.getElementById('node-iot-component-id');
-  if (hiddenInput) hiddenInput.value = '';
-
-  const filtered = componentsList.filter(c =>
-    !query ||
-    (c.componentName ?? '').toLowerCase().includes(query) ||
-    _iotDeviceName(c).toLowerCase().includes(query) ||
-    String(c.id).includes(query)
-  ).slice(0, 15);
-
-  _renderIotDropdown(filtered);
-}
-
-function onIotComponentSearchFocus() {
-  // Show all components on focus (even before user types)
-  const filtered = componentsList.slice(0, 15);
-  _renderIotDropdown(filtered);
-}
-
-function selectIotComponent(id, label) {
-  const searchInput = document.getElementById('node-iot-component-search');
-  const hiddenInput = document.getElementById('node-iot-component-id');
-  if (searchInput) searchInput.value = label;
-  if (hiddenInput) hiddenInput.value = String(id);
-  document.getElementById('node-iot-component-dropdown')?.classList.add('hidden');
-}
-
-function clearIotComponent() {
-  const searchInput = document.getElementById('node-iot-component-search');
-  const hiddenInput = document.getElementById('node-iot-component-id');
-  if (searchInput) searchInput.value = '';
-  if (hiddenInput) hiddenInput.value = '';
-  document.getElementById('node-iot-component-dropdown')?.classList.add('hidden');
-}
-
-async function onNodeTypeSelectChange() {
+function _syncIsLogicalRow() {
   const typeId = Number(document.getElementById('node-type-select').value);
   const nt = auenNodeTypes.find(t => t.id === typeId);
-  const cat = nt?.category ?? '';
-  const isFake = cat === 'fake';
+  const isLogicalRow = document.getElementById('node-is-logical')?.closest('.form-row');
+  if (isLogicalRow) isLogicalRow.style.display = nt?.category === 'fake' ? 'none' : '';
+}
 
-  const isLogicalChk = document.getElementById('node-is-logical');
-  const isLogicalRow = isLogicalChk?.closest('.form-row');
-  if (isLogicalRow) isLogicalRow.style.display = isFake ? 'none' : '';
-
-  const isLogical = isFake ? true : (isLogicalChk?.checked ?? false);
-  const iotSection = document.getElementById('node-iot-component-section');
-  if (iotSection) {
-    const show = !isLogical && (cat.startsWith('in_') || cat.startsWith('out_') || cat.startsWith('proxy_'));
-    iotSection.classList.toggle('hidden', !show);
-    if (!show) {
-      document.getElementById('node-iot-component-search').value = '';
-      document.getElementById('node-iot-component-id').value = '';
-    }
-  }
-
-  const isNewNode = !document.getElementById('node-form').recordId.value;
-  if (isNewNode) {
-    await _loadNodeTypeAttrsForCreate(typeId || null, cat);
-  }
+function onNodeTypeSelectChange() {
+  _syncIsLogicalRow();
 }
 
 async function _loadNodeTypeAttrsForCreate(typeId, category) {
-  const section = document.getElementById('node-create-attrs-section');
   const listEl = document.getElementById('node-create-attrs-list');
-
-  if (!typeId) {
-    section.classList.add('hidden');
-    listEl.innerHTML = '';
-    return;
-  }
-
   try {
     const res = await fetch(`/api/auen/node-types/${typeId}/attributes`);
+    if (!res.ok) throw new Error();
     const attrs = await res.json();
 
     const required = attrs.filter(a => a.isRequired);
-    const optional = attrs.filter(a => !a.isRequired);
+    const requiredIds = new Set(required.map(a => a.attributeId));
+    const fillable = required.filter(a => a.attribute?.parentId == null || requiredIds.has(a.attribute.parentId));
 
     let html = '';
-
     if (category === 'out_thermostat') {
       html += `<p class="muted-text" style="margin:0 0 10px;font-size:12px">
         &#x2139;&#xFE0F; Verranno creati automaticamente 2 nodi child: <strong>Setpoint</strong>, <strong>Sensore temperatura</strong>.
       </p>`;
     }
-
-    if (required.length === 0 && optional.length === 0) {
-      html += '<p class="muted-text attr-empty">Nessun attributo previsto per questo tipo</p>';
+    if (fillable.length === 0) {
+      html += '<p class="muted-text attr-empty">Nessun attributo obbligatorio per questo tipo</p>';
     } else {
-      orderAttrsByHierarchy([...required, ...optional], a => a.attributeId, a => a.attribute?.parentId ?? null)
-        .forEach(({ item: a }) => { html += _attrInputRow(a, a.isRequired); });
+      orderAttrsByHierarchy(fillable, a => a.attributeId, a => a.attribute?.parentId ?? null)
+        .forEach(({ item: a }) => { html += _attrInputRow(a, true); });
     }
-
     listEl.innerHTML = html;
     _syncCreateChildAttrs();
-    section.classList.remove('hidden');
+    return true;
   } catch {
-    section.classList.add('hidden');
     listEl.innerHTML = '';
+    showToast('Errore caricamento attributi del tipo', true);
+    return false;
   }
 }
 
@@ -656,27 +657,32 @@ function _syncCreateChildAttrs() {
   });
 }
 
-function onIsLogicalChange() {
-  onNodeTypeSelectChange();
-}
-
 async function handleNodeSubmit(e) {
   e.preventDefault();
+  if (nodeModalMode === 'create' && nodeWizardStep === 1) { await nodeWizardNext(); return; }
+  if (nodeModalMode === 'edit' && nodeActiveTab !== 'main') return;
   const form = e.target;
   const id = form.recordId.value;
-  const cloneFromId = cloningFromNodeId;
-  cloningFromNodeId = null;
+  const cloneFromId = nodeModalMode === 'clone' ? cloningFromNodeId : null;
   const parentIdVal = form.elements['parentId'].value;
-  const iotComponentIdVal = document.getElementById('node-iot-component-id')?.value;
   const isLogical = document.getElementById('node-is-logical')?.checked ?? false;
+  const typeId = Number(form.elements['typeId'].value);
   const dto = {
     code: form.elements['code'].value,
     description: form.elements['description'].value || null,
-    typeId: Number(form.elements['typeId'].value),
+    typeId,
     parentId: parentIdVal ? Number(parentIdVal) : null,
-    iotComponentId: iotComponentIdVal ? Number(iotComponentIdVal) : null,
     isLogical,
   };
+
+  if (id) {
+    const existing = auenNodes.find(n => n.id === Number(id));
+    const newCategory = auenNodeTypes.find(t => t.id === typeId)?.category;
+    const typeChanged = existing && existing.typeId !== typeId;
+    if (isLogical || (typeChanged && !NC_LINKABLE_CATEGORIES.includes(newCategory))) dto.iotComponentId = null;
+  } else {
+    dto.iotComponentId = null;
+  }
 
   if (!id && !cloneFromId) {
     _syncCreateChildAttrs();
@@ -686,8 +692,7 @@ async function handleNodeSubmit(e) {
       const val = el.value;
       if (val !== '') attributes.push({ attributeId: Number(el.dataset.attrId), value: val });
     }
-    const requiredInputs = [...attrInputs].filter(el => el.dataset.required === 'true');
-    const missingRequired = requiredInputs.filter(el => el.value === '');
+    const missingRequired = attrInputs.filter(el => el.dataset.required === 'true' && el.value === '');
     if (missingRequired.length > 0) {
       showToast('Compila tutti gli attributi obbligatori', true);
       return;
@@ -712,11 +717,27 @@ async function handleNodeSubmit(e) {
       body: JSON.stringify(dto),
     });
     if (res.ok) {
+      const saved = await res.json().catch(() => null);
       showToast(cloneFromId != null ? 'Nodo clonato' : (id ? 'Nodo aggiornato' : 'Nodo creato'));
+      if (id) {
+        await fetchAuenNodes();
+        renderTopology();
+        renderUserTopology();
+        const node = auenNodes.find(n => n.id === Number(id));
+        if (node) {
+          document.getElementById('node-modal-title').textContent = `Modifica — ${node.code ?? `#${node.id}`}`;
+          _fillNodeEditTabs(node);
+        }
+        return;
+      }
       closeModal('node-modal');
       await fetchAuenNodes();
       renderTopology();
       renderUserTopology();
+      if (cloneFromId == null && saved?.id != null
+        && confirm('Nodo creato. Aprire la modifica per attributi opzionali, tag e componente?')) {
+        await openNodeModal(saved.id);
+      }
     } else {
       showToast(await apiErrorMessage(res, 'Errore durante il salvataggio'), true);
     }
@@ -760,13 +781,15 @@ async function cloneAuenNode(id) {
 
   await openNodeModal(null);
   cloningFromNodeId = id;
+  _setNodeModalMode('clone');
 
   const form = document.getElementById('node-form');
   form.elements['code'].value = node.code ?? '';
   form.elements['description'].value = node.description ?? '';
   form.elements['typeId'].value = String(node.typeId);
   form.elements['parentId'].value = node.parentId != null ? String(node.parentId) : '';
-  document.getElementById('node-modal-title').textContent = `Clone di ${esc(node.code ?? `#${node.id}`)}`;
+  _syncIsLogicalRow();
+  document.getElementById('node-modal-title').textContent = `Clone di ${node.code ?? `#${node.id}`}`;
 }
 
 // --- Set Value Modal (KL-39) ---

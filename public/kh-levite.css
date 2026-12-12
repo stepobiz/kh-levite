@@ -678,90 +678,73 @@ tbody tr:hover td {
   background: #fef9c3;
 }
 
-/* --- IoT component searchable field --- */
-.iot-search-wrap {
-  position: relative;
-}
-
-.iot-search-wrap input[type="text"] {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 13px;
-}
-
-.iot-search-wrap input[type="text"]:focus {
-  outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59,130,246,0.15);
-}
-
-.iot-search-dropdown {
-  position: absolute;
-  top: calc(100% + 2px);
-  left: 0;
-  right: 0;
-  background: #fff;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-  list-style: none;
-  margin: 0;
-  padding: 4px 0;
-  max-height: 220px;
-  overflow-y: auto;
-  z-index: 1000;
-}
-
-.iot-search-dropdown.hidden { display: none; }
-
-.iot-search-item {
+/* --- Generic tabs --- */
+.kh-tabs {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 7px 12px;
-  cursor: pointer;
+  gap: 2px;
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 16px;
+}
+
+.kh-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 8px 14px;
   font-size: 13px;
-  gap: 8px;
-}
-
-.iot-search-item:hover {
-  background: #f0f9ff;
-}
-
-.iot-item-name {
   font-weight: 500;
+  color: #64748b;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.kh-tab:hover {
   color: #0f172a;
 }
 
-.iot-item-device {
-  font-size: 11px;
-  color: #64748b;
-  white-space: nowrap;
+.kh-tab.active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
 }
 
-.iot-search-clear {
-  padding: 6px 12px;
-  cursor: pointer;
+.kh-tab-panel > .attr-section-header:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+/* --- Generic wizard steps --- */
+.kh-steps {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.kh-step {
+  flex: 1;
+  padding: 6px 10px;
+  border-bottom: 2px solid #e2e8f0;
   font-size: 12px;
+  font-weight: 600;
   color: #94a3b8;
-  border-top: 1px solid #f1f5f9;
-  list-style: none;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-.iot-search-clear:hover {
+.kh-step.active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+}
+
+.kh-step.done {
   color: #475569;
-  background: #f8fafc;
+  border-bottom-color: #94a3b8;
 }
 
-.iot-search-empty {
-  padding: 8px 12px;
-  color: #94a3b8;
-  font-style: italic;
-  cursor: default;
-  list-style: none;
+.form-error {
+  color: #b91c1c;
+  font-size: 12px;
 }
 
 /* --- Topology section: fixed full-viewport layout when active --- */
