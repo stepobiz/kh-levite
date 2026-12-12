@@ -285,10 +285,10 @@
           Nascondi nodi con componente
         </label>
       </div>
-      <div class="card">
+      <div class="card nc-card">
         <table id="nc-table">
           <thead>
-            <tr><th>Nodo</th><th>Tipo</th><th>Componente collegato</th><th>Nuovo componente</th><th>Azioni</th></tr>
+            <tr><th>Nodo</th><th>Tipo</th><th>Nuovo componente</th><th>Azioni</th></tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -750,6 +750,7 @@
           <button id="node-cancel-btn" class="btn-secondary" type="button" onclick="closeModal('node-modal')">Annulla</button>
           <button id="node-wizard-back-btn" class="btn-secondary hidden" type="button" onclick="nodeWizardBack()">&larr; Indietro</button>
           <button id="node-wizard-next-btn" class="btn-primary hidden" type="button" onclick="nodeWizardNext()">Avanti &rarr;</button>
+          <button id="node-apply-btn" class="btn-secondary hidden" type="button" onclick="applyNodeFromModal()">Applica</button>
           <button id="node-submit-btn" class="btn-primary" type="submit">Salva</button>
         </div>
       </form>
