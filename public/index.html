@@ -20,6 +20,7 @@
         <button class="nav-group-label">ADMIN</button>
         <div class="nav-group-items">
           <button class="nav-btn" data-section="auen-nodes">Nodi</button>
+          <button class="nav-btn" data-section="auen-node-components">Collega componenti</button>
           <button class="nav-btn" data-section="devices">Dispositivi</button>
           <button class="nav-btn" data-section="topology">Topologia</button>
           <button class="nav-btn" data-section="auen-tags">Tag</button>
@@ -264,6 +265,30 @@
         <table id="auen-node-table">
           <thead>
             <tr><th>Code</th><th>Descrizione</th><th>Tipo</th><th>Category</th><th>Desired</th><th>Actual</th><th>Azioni</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- AUTO ENGINE — COLLEGA COMPONENTI -->
+    <section id="auen-node-components" class="section">
+      <div class="toolbar">
+        <h1>Collega componenti</h1>
+        <div class="toolbar-actions">
+          <button id="nc-reload-btn" class="btn-secondary" onclick="fetchNodeComponentsData()">&#x21BB; Aggiorna</button>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;color:#1e293b">
+          <input type="checkbox" id="nc-hide-linked" checked onchange="renderNodeComponents()">
+          Nascondi nodi con componente
+        </label>
+      </div>
+      <div class="card">
+        <table id="nc-table">
+          <thead>
+            <tr><th>Nodo</th><th>Tipo</th><th>Componente collegato</th><th>Nuovo componente</th><th>Azioni</th></tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -861,6 +886,7 @@
   <script src="/js/kh-auen-config.js"></script>
   <script src="/js/kh-auen-nodes.js"></script>
   <script src="/js/kh-auen-tags.js"></script>
+  <script src="/js/kh-auen-node-components.js"></script>
   <script src="/js/kh-topology.js"></script>
   <script src="/js/kh-cfg.js"></script>
   <script src="/js/kh-realtime.js"></script>

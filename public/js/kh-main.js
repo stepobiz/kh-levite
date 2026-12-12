@@ -9,7 +9,7 @@ async function ensureAuenLoaded() {
 
 // --- Section navigation ---
 function activateSection(sectionId) {
-  const valid = ['dashboard', 'devices', 'telemetrie', 'auen-node-types', 'auen-nodes', 'auen-tags', 'auen-attribute-types', 'topology', 'cfg', 'cfg-values', 'user-topology', 'user-devices'];
+  const valid = ['dashboard', 'devices', 'telemetrie', 'auen-node-types', 'auen-nodes', 'auen-node-components', 'auen-tags', 'auen-attribute-types', 'topology', 'cfg', 'cfg-values', 'user-topology', 'user-devices'];
   const id = valid.includes(sectionId) ? sectionId : 'dashboard';
   document.querySelectorAll('.nav-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.section === id);
@@ -19,6 +19,9 @@ function activateSection(sectionId) {
   });
   if (['auen-node-types', 'auen-nodes', 'auen-tags', 'auen-attribute-types'].includes(id)) {
     ensureAuenLoaded();
+  }
+  if (id === 'auen-node-components') {
+    fetchNodeComponentsData();
   }
   if (id === 'topology') {
     ensureAuenLoaded().then(() => {
