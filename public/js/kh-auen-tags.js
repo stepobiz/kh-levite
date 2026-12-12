@@ -135,6 +135,11 @@ async function addNodeTagFromModal() {
 }
 
 async function removeNodeTag(nodeId, tagId) {
+  const node = auenNodes.find(n => n.id === nodeId);
+  const tagName = auenTags.find(t => t.id === tagId)?.name
+    ?? (node?.tags || []).find(t => t.tagId === tagId)?.tag?.name ?? `#${tagId}`;
+  if (!await khConfirm(`Rimuovere il tag "${tagName}" dal nodo "${node?.code ?? '#' + nodeId}"?`,
+    { title: 'Rimuovi tag', okLabel: 'Rimuovi', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/nodes/${nodeId}/tags/${tagId}`, { method: 'DELETE' });
     if (res.ok) {

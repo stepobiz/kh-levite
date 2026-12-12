@@ -1452,3 +1452,112 @@ body:has(#topology.active) {
 .feed-dir-write   { background: #fef9c3; color: #854d0e; }
 
 .feed-empty { padding: 16px; color: #94a3b8; font-size: 12px; text-align: center; }
+
+/* --- Attribute value input by dataType (kh-attr-input.js) --- */
+.attr-value-input,
+.attr-create-input {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.attr-value-input > input,
+.attr-value-input > select,
+.attr-value-input > textarea,
+.attr-create-input > input,
+.attr-create-input > select,
+.attr-create-input > textarea {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.attr-value-input > textarea,
+.attr-create-input > textarea {
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: monospace;
+  resize: vertical;
+}
+
+.attr-table td > textarea.attr-inline-input {
+  font-family: monospace;
+  resize: vertical;
+}
+
+label.kh-attr-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+  text-transform: none;
+  letter-spacing: normal;
+  user-select: none;
+}
+
+.kh-attr-switch > input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+}
+
+.kh-attr-switch-track {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: 9px;
+  background: #cbd5e1;
+  transition: background 0.15s;
+  flex: none;
+}
+
+.kh-attr-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.kh-attr-switch > input:checked + .kh-attr-switch-track {
+  background: #16a34a;
+}
+
+.kh-attr-switch > input:checked + .kh-attr-switch-track::after {
+  transform: translateX(16px);
+}
+
+.kh-attr-switch > input:focus-visible + .kh-attr-switch-track {
+  box-shadow: 0 0 0 2px rgba(59,130,246,0.35);
+}
+
+.kh-attr-switch > input:disabled + .kh-attr-switch-track,
+.kh-attr-switch > input:disabled ~ .kh-attr-switch-text {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kh-attr-bool-on {
+  color: #16a34a;
+  font-weight: 600;
+}
+
+.kh-attr-bool-off {
+  color: #64748b;
+  font-weight: 600;
+}

@@ -167,7 +167,9 @@ function _nodePickerUiContext() {
 
 let nodeParentPicker = null;
 let nodeIsLogicalTouched = false;
-let attrNodePicker = null;
+let attrValueInput = null;
+let nodeAttrInlineInputs = {};
+let nodeCreateAttrInputs = [];
 
 let nodeModalMode = 'edit';
 let nodeActiveTab = 'main';
@@ -218,11 +220,7 @@ async function openNodeModal(id = null) {
   if (node) {
     _fillNodeEditTabs(node);
     document.getElementById('attr-type-select').value = '';
-    document.getElementById('attr-value-input').value = '';
-    document.getElementById('attr-value-input').classList.remove('hidden');
-    document.getElementById('attr-select-input').classList.add('hidden');
-    document.getElementById('attr-node-picker').classList.add('hidden');
-    attrNodePicker = null;
+    onAttrTypeChange();
     _setNodeModalMode('edit');
   } else {
     _setNodeModalMode('create');
@@ -298,6 +296,7 @@ function _resetNodeCreateAttrs() {
   nodeCreateAttrsTypeId = null;
   nodeCreateNeedsAttrs = null;
   document.getElementById('node-create-attrs-list').innerHTML = '';
+  nodeCreateAttrInputs = [];
 }
 
 // Returns true when the required attributes of typeId are loaded and nodeCreateNeedsAttrs is up to date.
@@ -350,38 +349,11 @@ function populateAttrTypeSelect(nodeAttributes) {
 function onAttrTypeChange() {
   const attrTypeId = Number(document.getElementById('attr-type-select').value);
   const at = auenAttributeTypes.find(x => x.id === attrTypeId);
-  const isNodeType = at?.dataType === 'auen_node';
-  const isSelectType = at?.dataType === 'select';
-  const input = document.getElementById('attr-value-input');
-  const nodePickerEl = document.getElementById('attr-node-picker');
-  const attrSelect = document.getElementById('attr-select-input');
-  if (isNodeType) {
-    input.classList.add('hidden');
-    nodePickerEl.classList.remove('hidden');
-    if (attrSelect) attrSelect.classList.add('hidden');
-    populateAttrNodePicker();
-  } else if (isSelectType) {
-    input.classList.add('hidden');
-    nodePickerEl.classList.add('hidden');
-    attrNodePicker = null;
-    if (attrSelect) {
-      attrSelect.classList.remove('hidden');
-      _populateAttrSelectOptions(attrSelect, at.options);
-    }
-  } else {
-    nodePickerEl.classList.add('hidden');
-    attrNodePicker = null;
-    if (attrSelect) attrSelect.classList.add('hidden');
-    input.classList.remove('hidden');
-    input.value = '';
-  }
-}
-
-function _populateAttrSelectOptions(sel, optionsJson) {
-  try {
-    const opts = JSON.parse(optionsJson ?? '[]');
-    sel.innerHTML = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
-  } catch { sel.innerHTML = ''; }
+  const currentNodeId = Number(document.getElementById('node-form').recordId.value);
+  attrValueInput = khAttrInput(document.getElementById('attr-value-input'), at ?? { dataType: 'string' }, {
+    disabled: !at,
+    pickerOpts: _attrNodePickerOpts(currentNodeId, null),
+  });
 }
 
 // Picker options for an auen_node attribute value; currentNodeId (the node being edited) is not selectable.
@@ -394,14 +366,15 @@ function _attrNodePickerOpts(currentNodeId, value) {
   };
 }
 
-function populateAttrNodePicker() {
-  const currentNodeId = Number(document.getElementById('node-form').recordId.value);
-  attrNodePicker = khNodePicker(document.getElementById('attr-node-picker'), _attrNodePickerOpts(currentNodeId, null));
+// Attribute type of a node attribute row: the loaded catalog entry (with options) or the row's own summary.
+function _nodeAttrType(a) {
+  return auenAttributeTypes.find(x => x.id === a.attributeId) ?? a.attribute ?? { dataType: 'string' };
 }
 
 function renderNodeAttributesList(nodeId, attributes) {
   const container = document.getElementById('node-attributes-list');
   if (!container) return;
+  nodeAttrInlineInputs = {};
   if (attributes.length === 0) {
     container.innerHTML = '<p class="muted-text attr-empty">Nessun attributo</p>';
     return;
@@ -411,18 +384,10 @@ function renderNodeAttributesList(nodeId, attributes) {
     <table class="attr-table">
       <thead><tr><th>Attributo</th><th>Valore</th><th></th></tr></thead>
       <tbody>
-        ${ordered.map(({ item: a, isChild }) => {
-          const displayValue = a.attribute?.dataType === 'auen_node'
-            ? esc(auenNodes.find(n => n.id === Number(a.value))?.code ?? a.value)
-            : esc(a.value);
-          return `
+        ${ordered.map(({ item: a, isChild }) => `
           <tr>
             <td${isChild ? ' class="attr-child-label"' : ''}>${esc(a.attribute?.code ?? `#${a.attributeId}`)}</td>
-            <td id="aval-${a.attributeId}"
-                data-raw="${esc(a.value)}"
-                data-dtype="${esc(a.attribute?.dataType ?? '')}">
-              <code>${displayValue}</code>
-            </td>
+            <td id="aval-${a.attributeId}" data-raw="${esc(a.value)}">${khAttrDisplay(_nodeAttrType(a), a.value)}</td>
             <td class="actions">
               <button type="button" id="aedit-${a.attributeId}" title="Modifica"
                 onclick="editNodeAttr(${nodeId}, ${a.attributeId})">&#x270F;&#xFE0F;</button>
@@ -431,45 +396,26 @@ function renderNodeAttributesList(nodeId, attributes) {
               <button type="button" title="Rimuovi"
                 onclick="removeNodeAttribute(${nodeId}, ${a.attributeId})">&#x1F5D1;&#xFE0F;</button>
             </td>
-          </tr>`;
-        }).join('')}
+          </tr>`).join('')}
       </tbody>
     </table>`;
 }
 
 function editNodeAttr(nodeId, attrId) {
   const valCell = document.getElementById(`aval-${attrId}`);
-  const rawValue = valCell.dataset.raw;
-  const dataType = valCell.dataset.dtype;
-
-  if (dataType === 'auen_node') {
-    valCell.innerHTML =
-      `<input type="hidden" id="aval-input-${attrId}" /><div id="aval-picker-${attrId}"></div>`;
-    khNodePicker(document.getElementById(`aval-picker-${attrId}`), {
-      ..._attrNodePickerOpts(nodeId, rawValue),
-      inputEl: document.getElementById(`aval-input-${attrId}`),
-    });
-  } else if (dataType === 'select') {
-    const at = auenAttributeTypes.find(x => String(x.id) === String(attrId));
-    let optsHtml = '';
-    try {
-      const opts = JSON.parse(at?.options ?? '[]');
-      optsHtml = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
-    } catch { /* skip */ }
-    valCell.innerHTML =
-      `<select id="aval-input-${attrId}" class="attr-inline-input">${optsHtml}</select>`;
-    document.getElementById(`aval-input-${attrId}`).value = rawValue;
-  } else {
-    valCell.innerHTML =
-      `<input id="aval-input-${attrId}" class="attr-inline-input" value="${esc(rawValue)}" />`;
-  }
-
+  const node = auenNodes.find(n => n.id === nodeId);
+  const a = (node?.attributes || []).find(x => x.attributeId === attrId) ?? { attributeId: attrId };
+  nodeAttrInlineInputs[attrId] = khAttrInput(valCell, _nodeAttrType(a), {
+    value: valCell.dataset.raw,
+    inline: true,
+    pickerOpts: _attrNodePickerOpts(nodeId, null),
+  });
   document.getElementById(`aedit-${attrId}`).classList.add('hidden');
   document.getElementById(`asave-${attrId}`).classList.remove('hidden');
 }
 
 async function saveNodeAttr(nodeId, attrId) {
-  const value = document.getElementById(`aval-input-${attrId}`)?.value ?? '';
+  const value = nodeAttrInlineInputs[attrId]?.getValue() ?? '';
   if (!value) { showToast('Inserisci un valore', true); return; }
   try {
     const res = await fetch(`/api/auen/nodes/${nodeId}/attributes/${attrId}`, {
@@ -491,13 +437,7 @@ async function addNodeAttribute() {
   const form = document.getElementById('node-form');
   const nodeId = form.recordId.value;
   const attributeId = document.getElementById('attr-type-select').value;
-  const nodePickerEl = document.getElementById('attr-node-picker');
-  const attrSelect = document.getElementById('attr-select-input');
-  const isNodeType   = !nodePickerEl.classList.contains('hidden');
-  const isSelectType = attrSelect && !attrSelect.classList.contains('hidden');
-  const value = isNodeType   ? (attrNodePicker?.getValue() ?? '')
-              : isSelectType ? attrSelect.value
-              : document.getElementById('attr-value-input').value;
+  const value = attrValueInput?.getValue() ?? '';
   if (!attributeId) { showToast('Seleziona un attributo', true); return; }
   if (!value) { showToast('Inserisci un valore', true); return; }
   try {
@@ -508,11 +448,7 @@ async function addNodeAttribute() {
     });
     if (res.ok) {
       document.getElementById('attr-type-select').value = '';
-      document.getElementById('attr-value-input').value = '';
-      document.getElementById('attr-value-input').classList.remove('hidden');
-      nodePickerEl.classList.add('hidden');
-      attrNodePicker = null;
-      if (attrSelect) { attrSelect.classList.add('hidden'); attrSelect.value = ''; }
+      onAttrTypeChange();
       await refreshNodeAttributes(Number(nodeId));
     } else {
       showToast(await apiErrorMessage(res, 'Errore aggiunta attributo'), true);
@@ -680,21 +616,21 @@ async function _loadNodeTypeAttrsForCreate(typeId, req) {
     const requiredIds = new Set(required.map(a => a.attributeId));
     const fillable = required.filter(a => a.attribute?.parentId == null || requiredIds.has(a.attribute.parentId));
 
-    let html = '';
-    if (fillable.length === 0) {
-      html += '<p class="muted-text attr-empty">Nessun attributo obbligatorio per questo tipo</p>';
-    } else {
-      orderAttrsByHierarchy(fillable, a => a.attributeId, a => a.attribute?.parentId ?? null)
-        .forEach(({ item: a }) => { html += _attrInputRow(a, true); });
-    }
-    listEl.innerHTML = html;
-    listEl.querySelectorAll('[data-node-picker]').forEach(el => {
-      khNodePicker(document.getElementById(`${el.id}-picker`), {
-        ..._attrNodePickerOpts(null, null),
-        inputEl: el,
+    const ordered = orderAttrsByHierarchy(fillable, a => a.attributeId, a => a.attribute?.parentId ?? null);
+    listEl.innerHTML = ordered.length === 0
+      ? '<p class="muted-text attr-empty">Nessun attributo obbligatorio per questo tipo</p>'
+      : ordered.map(({ item: a }) => _attrInputRow(a, true)).join('');
+    nodeCreateAttrInputs = ordered.map(({ item: a }) => ({
+      attributeId: a.attributeId,
+      parentId: a.attribute?.parentId ?? null,
+      required: true,
+      disabled: false,
+      row: document.getElementById(`node-create-attr-${a.attributeId}`),
+      input: khAttrInput(document.querySelector(`#node-create-attr-${a.attributeId} .attr-create-input`), _nodeAttrType(a), {
         onChange: _syncCreateChildAttrs,
-      });
-    });
+        pickerOpts: _attrNodePickerOpts(null, null),
+      }),
+    }));
     _syncCreateChildAttrs();
     return fillable.length;
   } catch {
@@ -707,57 +643,29 @@ async function _loadNodeTypeAttrsForCreate(typeId, req) {
 
 function _attrInputRow(a, isRequired) {
   const code = esc(a.attribute?.code ?? `#${a.attributeId}`);
-  const dataType = a.attribute?.dataType ?? 'string';
   const parentId = a.attribute?.parentId ?? null;
   const reqMark = isRequired ? '<span class="required">*</span>' : '';
-  const inputId = `node-create-attr-${a.attributeId}`;
-  const attrs = `id="${inputId}" data-attr-id="${a.attributeId}" data-required="${isRequired}"`
-    + (parentId != null ? ` data-parent-attr-id="${parentId}"` : '')
-    + ' oninput="_syncCreateChildAttrs()"';
-  let input;
-  if (dataType === 'boolean') {
-    input = `<select ${attrs}>
-      <option value="">— seleziona —</option>
-      <option value="1">ON (1)</option>
-      <option value="0">OFF (0)</option>
-    </select>`;
-  } else if (dataType === 'number') {
-    input = `<input ${attrs} type="number" step="any" placeholder="0" />`;
-  } else if (dataType === 'auen_node') {
-    input = `<input ${attrs} type="hidden" data-node-picker="1" /><div id="${inputId}-picker"></div>`;
-  } else if (dataType === 'select') {
-    const attrType = auenAttributeTypes.find(x => x.id === a.attributeId);
-    let optsHtml = '';
-    try {
-      const parsed = JSON.parse(attrType?.options ?? '[]');
-      optsHtml = parsed.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
-    } catch { /* empty */ }
-    input = `<select ${attrs}>
-      <option value="">— seleziona —</option>${optsHtml}</select>`;
-  } else {
-    input = `<input ${attrs} type="text" />`;
-  }
+  const rowId = `node-create-attr-${a.attributeId}`;
   if (parentId == null) {
-    return `<div class="form-row"><label>${code} ${reqMark}</label>${input}</div>`;
+    return `<div class="form-row" id="${rowId}"><label>${code} ${reqMark}</label><div class="attr-create-input"></div></div>`;
   }
   const parentCode = auenAttributeTypes.find(x => x.id === parentId)?.code ?? `#${parentId}`;
-  return `<div class="form-row attr-create-child"><label>└ ${code} ${reqMark}</label>${input}
+  return `<div class="form-row attr-create-child" id="${rowId}"><label>└ ${code} ${reqMark}</label><div class="attr-create-input"></div>
     <span class="muted-text attr-child-note" style="font-size:11px">Richiede un valore per ${esc(parentCode)}</span></div>`;
 }
 
+// A child attribute is enabled only while its parent has a value; a boolean parent always has one ('1' or '0').
 function _syncCreateChildAttrs() {
-  const list = document.getElementById('node-create-attrs-list');
-  if (!list) return;
-  list.querySelectorAll('[data-parent-attr-id]').forEach(el => {
-    const parentEl = list.querySelector(`[data-attr-id="${el.dataset.parentAttrId}"]`);
-    const enabled = !!parentEl && parentEl.value !== '';
-    el.disabled = !enabled;
-    if (!enabled) el.value = '';
-    if (el._khNodePicker) {
-      el._khNodePicker.setDisabled(!enabled);
-      if (!enabled) el._khNodePicker.setValue(null);
+  nodeCreateAttrInputs.forEach(entry => {
+    if (entry.parentId == null) return;
+    const parent = nodeCreateAttrInputs.find(x => x.attributeId === entry.parentId);
+    const enabled = !!parent && !parent.disabled && parent.input.getValue() !== '';
+    if (entry.disabled !== !enabled) {
+      entry.disabled = !enabled;
+      if (!enabled) entry.input.setValue('');
+      entry.input.setDisabled(!enabled);
     }
-    el.closest('.form-row')?.querySelector('.attr-child-note')?.classList.toggle('hidden', enabled);
+    entry.row?.querySelector('.attr-child-note')?.classList.toggle('hidden', enabled);
   });
 }
 
@@ -790,13 +698,13 @@ async function handleNodeSubmit(e) {
 
   if (!id && !cloneFromId) {
     _syncCreateChildAttrs();
-    const attrInputs = [...document.querySelectorAll('#node-create-attrs-list [data-attr-id]')].filter(el => !el.disabled);
+    const attrInputs = nodeCreateAttrInputs.filter(x => !x.disabled);
     const attributes = [];
-    for (const el of attrInputs) {
-      const val = el.value;
-      if (val !== '') attributes.push({ attributeId: Number(el.dataset.attrId), value: val });
+    for (const x of attrInputs) {
+      const val = x.input.getValue();
+      if (val !== '') attributes.push({ attributeId: x.attributeId, value: val });
     }
-    const missingRequired = attrInputs.filter(el => el.dataset.required === 'true' && el.value === '');
+    const missingRequired = attrInputs.filter(x => x.required && x.input.getValue() === '');
     if (missingRequired.length > 0) {
       showToast('Compila tutti gli attributi obbligatori', true);
       return;
