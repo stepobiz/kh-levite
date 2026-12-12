@@ -113,9 +113,9 @@ Copia `actual_value` dal nodo sorgente (o `desired_value` se `evaluate_on_desire
 ## Topologia
 
 ```
-[ out_logic_or "Linea sale stradali" ]
+[ out_logic_or "Linea zona nord" ]
        ↑ source_node_id
-[ proxy_mirror "Pompa Auditorium" ]  (delay_from_child: 10s)
+[ proxy_mirror "Pompa zona nord" ]  (delay_from_child: 10s)
 [ proxy_mirror "Chiller" ]
 ```
 

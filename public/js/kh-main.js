@@ -56,6 +56,17 @@ function activateSection(sectionId) {
   }
 }
 
+async function fetchAppVersion() {
+  try {
+    const res = await fetch('/api/info');
+    if (!res.ok) return;
+    const info = await res.json();
+    if (!info || !info.version) return;
+    document.getElementById('app-version').textContent = 'v' + info.version;
+  } catch {
+  }
+}
+
 // --- Init ---
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -96,4 +107,5 @@ document.addEventListener('DOMContentLoaded', () => {
   fetchDevices();
   fetchLogs();
   initRealtime();
+  fetchAppVersion();
 });
