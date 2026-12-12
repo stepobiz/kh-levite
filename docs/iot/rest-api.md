@@ -12,7 +12,7 @@
 
 ## 4.2 Componenti — /api/iot/devices/:deviceId/components
 
-Tutte le operazioni sui component sono scoped sotto il device. Non esiste nessun path `/api/iot/components`.
+Tutte le operazioni di scrittura e di dettaglio sui component sono scoped sotto il device. L'unico path non scoped è la lista flat in sola lettura `GET /api/iot/components` (vedi 4.2bis).
 
 | Metodo | Path | Request Body | Descrizione |
 | --- | --- | --- | --- |
@@ -23,13 +23,22 @@ Tutte le operazioni sui component sono scoped sotto il device. Non esiste nessun
 | DELETE | `/api/iot/devices/:deviceId/components/:id` | — | Elimina componente (cascade: telemetria) |
 | GET | `/api/iot/devices/:deviceId/components/:id/telemetry?limit=N` | — | Log telemetria (default 100, `createdAt DESC`) |
 | GET | `/api/iot/devices/:deviceId/components/:id/telemetry/latest` | — | Ultimo log — usare per conoscere lo stato attuale del component |
-| POST | `/api/iot/devices/:deviceId/components/:id/command` | `CommandDto` | Imposta un comando pendente sul component |
+| POST | `/api/iot/devices/:deviceId/components/:id/command` | `CommandDto` | Imposta un comando pendente sul component; restituisce il `DeviceComponentDto` aggiornato |
+
+Tutte le risposte che restituiscono componenti usano `DeviceComponentDto` con `device` e `linkedNodes` popolati.
+
+## 4.2bis Componenti (lista flat) — /api/iot/components
+
+| Metodo | Path | Descrizione |
+| --- | --- | --- |
+| GET | `/api/iot/components` | Tutti i componenti di tutti i device, in sola lettura. Ogni elemento è un `DeviceComponentDto` che include `device` (`DeviceDto` con `params`) e `linkedNodes` (nodi AutoEngine collegati, `{ id, code }[]`) |
 
 ## 4.3 Telemetria globale — /api/iot/telemetry-logs
 
 | Metodo | Path | Descrizione |
 | --- | --- | --- |
-| GET | `/api/iot/telemetry-logs` | Tutti i log (ordinati `createdAt DESC`) |
+| GET | `/api/iot/telemetry-logs?limit=N` | Log di tutti i componenti, ordinati `createdAt DESC`. `limit` opzionale: se assente restituisce tutti i log |
+| GET | `/api/iot/telemetry-logs/:id` | Singolo log |
 
 ## 4.3bis Driver — /api/iot/drivers
 
@@ -51,12 +60,24 @@ Usato sia per POST (creazione) che per PATCH (aggiornamento parziale).
 
 ### DeviceComponentDto
 
-Usato sia per POST che per PATCH. Il `deviceId` non è nel DTO — viene ricavato dal path.
+Usato sia per POST che per PATCH. Il `deviceId` in input viene ignorato — viene ricavato dal path.
+
+Campi di input:
 
 | Campo | Tipo | Obbligatorio | Note |
 | --- | --- | --- | --- |
 | `componentName` | string | No | |
 | `hardwareAddress` | string | No | Es. ID switch Shelly |
+
+Campi aggiuntivi in output:
+
+| Campo | Tipo | Note |
+| --- | --- | --- |
+| `id` | number | |
+| `deviceId` | number | FK → IotDevice |
+| `createdAt` | datetime | |
+| `device` | `DeviceDto` | Device di appartenenza, con `params` |
+| `linkedNodes` | `{ id, code }[]` | Nodi AutoEngine collegati al component (0..N) |
 
 > `nextValue` e `nextValueUpdatedAt` sono campi interni — non compaiono mai nei DTO. Vedi [next-value.md](next-value.md).
 
