@@ -49,17 +49,16 @@ function renderNodeComponents() {
   const nodes = _ncLinkableNodes().filter(n => !hideLinked || n.iotComponentId == null);
 
   if (nodes.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">Nessun nodo</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">Nessun nodo</td></tr>';
     return;
   }
 
   const sortedComps = [...ncComponents].sort((a, b) => _ncCompLabel(a).localeCompare(_ncCompLabel(b)));
+  const byId = new Map(auenNodes.map(n => [n.id, n]));
 
   tbody.innerHTML = nodes.map(n => {
-    const current = n.iotComponentId != null ? ncComponents.find(c => c.id === n.iotComponentId) : null;
-    const currentLabel = n.iotComponentId == null
-      ? '—'
-      : current ? _ncCompLabel(current) : `#${n.iotComponentId}`;
+    const ancestors = khNodeAncestorIds(n.id, byId);
+    const path = ancestors.length ? ancestors.map(a => khNodeLabel(byId.get(a))).join(' › ') : 'radice';
     const selected = ncPendingSelection[n.id] ?? (n.iotComponentId != null ? String(n.iotComponentId) : '');
     const options = '<option value="">— nessuno —</option>' + sortedComps.map(c =>
       `<option value="${c.id}"${String(c.id) === selected ? ' selected' : ''}>${esc(_ncOptionLabel(c, n.id))}</option>`
@@ -68,15 +67,17 @@ function renderNodeComponents() {
       ? `<br><span style="color:#b91c1c;font-size:12px">${esc(ncRowErrors[n.id])}</span>`
       : '';
     return `<tr>
-      <td>${esc(n.code ?? `#${n.id}`)}${n.description ? `<br><span class="muted-text">${esc(n.description)}</span>` : ''}</td>
-      <td>${esc(n.type?.name ?? '—')}<br>${categoryBadge(n.type?.category)}</td>
-      <td>${esc(currentLabel)}</td>
       <td>
-        <select id="nc-select-${n.id}" onchange="onNodeComponentSelectChange(${n.id})"
-          style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;max-width:360px">${options}</select>
+        ${esc(khNodeLabel(n))}
+        <div class="nc-path" title="${esc(path)}">${esc(path)}</div>
+        ${n.description ? `<span class="muted-text">${esc(n.description)}</span>` : ''}
+      </td>
+      <td>${esc(n.type?.name ?? '—')}<br>${categoryBadge(n.type?.category)}</td>
+      <td>
+        <select id="nc-select-${n.id}" class="nc-select" onchange="onNodeComponentSelectChange(${n.id})">${options}</select>
         ${error}
       </td>
-      <td class="actions">
+      <td class="nc-save-cell">
         <button class="btn-primary btn-sm" onclick="saveNodeComponent(${n.id})">Salva</button>
       </td>
     </tr>`;

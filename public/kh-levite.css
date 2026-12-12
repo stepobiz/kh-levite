@@ -852,6 +852,30 @@ tbody tr:hover td {
   text-overflow: ellipsis;
 }
 
+/* --- Collega componenti --- */
+.nc-card { overflow-x: auto; }
+
+.nc-path {
+  color: #94a3b8;
+  font-size: 11px;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nc-select {
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  width: 100%;
+  min-width: 180px;
+  max-width: 360px;
+}
+
+.nc-save-cell { white-space: nowrap; width: 1%; }
+
 .kh-np-empty {
   padding: 6px 10px;
   color: #94a3b8;
