@@ -34,29 +34,29 @@ export class ComponentController {
   @Get(':id')
   @ApiOkResponse({ type: DeviceComponentDto })
   findById(
-    @Param('deviceId', ParseIntPipe) _deviceId: number,
+    @Param('deviceId', ParseIntPipe) deviceId: number,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.componentBusiness.findById(id);
+    return this.componentBusiness.findByIdOnDevice(deviceId, id);
   }
 
   @Patch(':id')
   @ApiOkResponse({ type: DeviceComponentDto })
   update(
-    @Param('deviceId', ParseIntPipe) _deviceId: number,
+    @Param('deviceId', ParseIntPipe) deviceId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: DeviceComponentDto,
   ) {
-    return this.componentBusiness.update(id, dto);
+    return this.componentBusiness.update(deviceId, id, dto);
   }
 
   @Delete(':id')
   @ApiOkResponse({ description: 'Deleted successfully; AutoEngine nodes linked to the component get iotComponentId = null' })
   delete(
-    @Param('deviceId', ParseIntPipe) _deviceId: number,
+    @Param('deviceId', ParseIntPipe) deviceId: number,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    return this.deletionBusiness.deleteComponent(id);
+    return this.deletionBusiness.deleteComponent(id, deviceId);
   }
 
   @Get(':id/telemetry')
@@ -82,10 +82,10 @@ export class ComponentController {
   @Post(':id/command')
   @ApiCreatedResponse({ type: DeviceComponentDto, description: 'Command buffered on the component' })
   setCommand(
-    @Param('deviceId', ParseIntPipe) _deviceId: number,
+    @Param('deviceId', ParseIntPipe) deviceId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CommandDto,
   ) {
-    return this.componentBusiness.setNextValue(id, dto.value);
+    return this.componentBusiness.setNextValueOnDevice(deviceId, id, dto.value);
   }
 }

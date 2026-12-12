@@ -41,6 +41,14 @@ export class DeviceComponentBusiness {
     return entity ? DeviceComponentMapper.toDto(entity) : null;
   }
 
+  async findByIdOnDevice(deviceId: number, id: number): Promise<DeviceComponentDto> {
+    const entity = await this.repository.findById(id);
+    if (!entity || entity.deviceId !== deviceId) {
+      throw new NotFoundException(`DeviceComponent ${id} not found on device ${deviceId}`);
+    }
+    return DeviceComponentMapper.toDto(entity);
+  }
+
   async findByIdWithNextValue(id: number): Promise<ProcessorComponentView | null> {
     const entity = await this.repository.findById(id);
     if (!entity) return null;
@@ -51,7 +59,8 @@ export class DeviceComponentBusiness {
     };
   }
 
-  async update(id: number, dto: DeviceComponentDto): Promise<DeviceComponentDto> {
+  async update(deviceId: number, id: number, dto: DeviceComponentDto): Promise<DeviceComponentDto> {
+    await this.findByIdOnDevice(deviceId, id);
     const entity = await this.repository.update(id, DeviceComponentMapper.toUpdateInput(dto));
     return DeviceComponentMapper.toDto(entity);
   }
@@ -59,6 +68,11 @@ export class DeviceComponentBusiness {
   async setNextValue(id: number, value: string | null): Promise<DeviceComponentDto> {
     const entity = await this.repository.setNextValue(id, value);
     return DeviceComponentMapper.toDto(entity);
+  }
+
+  async setNextValueOnDevice(deviceId: number, id: number, value: string | null): Promise<DeviceComponentDto> {
+    await this.findByIdOnDevice(deviceId, id);
+    return this.setNextValue(id, value);
   }
 
   async delete(id: number): Promise<void> {

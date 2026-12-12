@@ -20,6 +20,11 @@ const ALWAYS_LOGICAL = new Set<AuenNodeCategory>([
   AuenNodeCategory.out_thermostat,
 ]);
 
+// Default of isLogical on creation when the request omits it (and does not link an IoT component).
+const LOGICAL_BY_DEFAULT = new Set<AuenNodeCategory>([
+  AuenNodeCategory.proxy_mirror,
+]);
+
 const CAN_HAVE_COMPONENT = new Set<AuenNodeCategory>([
   AuenNodeCategory.in_sensor,
   AuenNodeCategory.out_logic_or,
@@ -67,7 +72,8 @@ export class NodeBusiness {
   async create(dto: NodeDto): Promise<NodeDto> {
     const nodeType = await this.repository.findTypeById(dto.typeId!);
     const isAlwaysLogical = nodeType ? ALWAYS_LOGICAL.has(nodeType.category) : false;
-    const resolvedIsLogical = isAlwaysLogical ? true : (dto.isLogical ?? false);
+    const defaultIsLogical = nodeType != null && LOGICAL_BY_DEFAULT.has(nodeType.category) && dto.iotComponentId == null;
+    const resolvedIsLogical = isAlwaysLogical ? true : (dto.isLogical ?? defaultIsLogical);
     const resolvedIotComponentId = isAlwaysLogical ? null : (dto.iotComponentId ?? null);
 
     if (resolvedIsLogical && resolvedIotComponentId != null) {

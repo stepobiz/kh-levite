@@ -28,7 +28,14 @@ export class DeviceBusiness {
     return entity ? DeviceMapper.toDto(entity) : null;
   }
 
+  async getById(id: number): Promise<DeviceDto> {
+    const entity = await this.repository.findById(id);
+    if (!entity) throw new NotFoundException(`Device ${id} not found`);
+    return DeviceMapper.toDto(entity);
+  }
+
   async update(id: number, dto: DeviceDto): Promise<DeviceDto> {
+    await this.getById(id);
     const entity = await this.repository.update(id, DeviceMapper.toUpdateInput(dto));
     return DeviceMapper.toDto(entity);
   }

@@ -20,8 +20,12 @@ export class DeviceDeletionProcessBusiness {
     this.componentDeletionHooks.push(hook);
   }
 
-  async deleteComponent(id: number): Promise<void> {
-    if (!(await this.componentBusiness.findById(id))) throw new NotFoundException(`DeviceComponent ${id} not found`);
+  async deleteComponent(id: number, deviceId?: number): Promise<void> {
+    if (deviceId !== undefined) {
+      await this.componentBusiness.findByIdOnDevice(deviceId, id);
+    } else if (!(await this.componentBusiness.findById(id))) {
+      throw new NotFoundException(`DeviceComponent ${id} not found`);
+    }
     await this.runComponentDeletionHooks([id]);
     await this.componentBusiness.delete(id);
   }

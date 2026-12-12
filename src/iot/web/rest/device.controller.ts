@@ -26,7 +26,7 @@ export class DeviceController {
   @Get(':id')
   @ApiOkResponse({ type: DeviceDto })
   findById(@Param('id', ParseIntPipe) id: number) {
-    return this.business.findById(id);
+    return this.business.getById(id);
   }
 
   @Patch(':id')

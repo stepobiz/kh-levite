@@ -7,7 +7,7 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | Metodo | Path | Request Body | Descrizione |
 | --- | --- | --- | --- |
 | GET | `/api/auen/node-types` | — | Lista tutti i tipi di nodo |
-| GET | `/api/auen/node-types/:id` | — | Singolo tipo di nodo |
+| GET | `/api/auen/node-types/:id` | — | Singolo tipo di nodo. 404 `NodeType {id} not found` se inesistente |
 | POST | `/api/auen/node-types` | `NodeTypeDto` | Crea tipo di nodo |
 | PATCH | `/api/auen/node-types/:id` | `NodeTypeDto` | Aggiornamento parziale |
 | DELETE | `/api/auen/node-types/:id` | — | Elimina tipo di nodo e, in cascata, le sue associazioni con gli attributi. 400 se usato da nodi, 404 se inesistente |
@@ -22,8 +22,8 @@ Il modulo AutoEngine espone API per la gestione della configurazione della rete 
 | Metodo | Path | Request Body | Descrizione |
 | --- | --- | --- | --- |
 | GET | `/api/auen/nodes` | — | Lista tutti i nodi (con type, parent, children, attributes, tags) ordinati per `order ASC` per siblings |
-| GET | `/api/auen/nodes/:id` | — | Singolo nodo |
-| POST | `/api/auen/nodes` | `NodeDto` | Crea nodo |
+| GET | `/api/auen/nodes/:id` | — | Singolo nodo. 404 `Node {id} not found` se inesistente |
+| POST | `/api/auen/nodes` | `NodeDto` | Crea nodo. Se `isLogical` è omesso: `true` per `proxy_mirror` (Relè copiante) senza `iotComponentId`, altrimenti `false` |
 | PATCH | `/api/auen/nodes/:id` | `NodeDto` | Aggiornamento parziale (type_id non modificabile) |
 | DELETE | `/api/auen/nodes/:id` | — | Elimina nodo con tutti i suoi discendenti (cascade atomico, inclusi tag e valori attributo). 404 se inesistente |
 | PATCH | `/api/auen/nodes/:id/parent` | `SetParentDto` | Imposta parent del nodo |
@@ -119,7 +119,7 @@ Sposta il nodo avanti o indietro tra i siblings (nodi con stesso `parent_id`).
 | `description` | string | No | |
 | `type_id` | number | **Sì** in POST, readonly in PATCH | |
 | `parent_id` | number | No | Null per nodi radice |
-| `is_logical` | boolean | No | Sempre `true` per `fake` — non modificabile. UI: nasconde checkbox per fake |
+| `is_logical` | boolean | No | Sempre `true` per `fake` e `out_thermostat` — non modificabile. In POST, se omesso: `true` per `proxy_mirror` (Relè copiante) quando non è indicato `iot_component_id`, `false` negli altri casi; se esplicito viene rispettato. UI: nasconde checkbox per fake |
 | `iot_component_id` | number | No | Solo per `in_*`, `out_*`, `proxy_*` e solo se `is_logical = false` |
 
 ### ReorderDto

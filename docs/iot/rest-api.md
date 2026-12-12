@@ -5,25 +5,27 @@
 | Metodo | Path | Request Body | Descrizione |
 | --- | --- | --- | --- |
 | GET | `/api/iot/devices` | — | Lista tutti i dispositivi, ognuno con `components` (e per ogni component i `linkedNodes`) |
-| GET | `/api/iot/devices/:id` | — | Singolo dispositivo, con `components` e relativi `linkedNodes` |
+| GET | `/api/iot/devices/:id` | — | Singolo dispositivo, con `components` e relativi `linkedNodes`. 404 `Device {id} not found` se inesistente |
 | POST | `/api/iot/devices` | `DeviceDto` | Crea dispositivo |
-| PATCH | `/api/iot/devices/:id` | `DeviceDto` | Aggiornamento parziale |
+| PATCH | `/api/iot/devices/:id` | `DeviceDto` | Aggiornamento parziale. 404 `Device {id} not found` se inesistente |
 | DELETE | `/api/iot/devices/:id` | — | Elimina dispositivo (cascade: componenti e telemetria). I nodi AutoEngine collegati ai suoi componenti restano, con `iotComponentId = null`. 404 se inesistente |
 
 ## 4.2 Componenti — /api/iot/devices/:deviceId/components
 
 Tutte le operazioni di scrittura e di dettaglio sui component sono scoped sotto il device. L'unico path non scoped è la lista flat in sola lettura `GET /api/iot/components` (vedi 4.2bis).
 
+`GET`, `PATCH`, `DELETE` di `/:id` e `POST /:id/command` verificano che il component appartenga a `:deviceId`: se non esiste o appartiene a un altro device rispondono 404 `DeviceComponent {id} not found on device {deviceId}` senza modificare nulla. Gli endpoint di telemetria (`/:id/telemetry`, `/:id/telemetry/latest`) non fanno questa verifica.
+
 | Metodo | Path | Request Body | Descrizione |
 | --- | --- | --- | --- |
 | GET | `/api/iot/devices/:deviceId/components` | — | Lista componenti del device |
 | POST | `/api/iot/devices/:deviceId/components` | `DeviceComponentDto` | Crea componente nel device |
-| GET | `/api/iot/devices/:deviceId/components/:id` | — | Singolo componente |
-| PATCH | `/api/iot/devices/:deviceId/components/:id` | `DeviceComponentDto` | Aggiornamento parziale |
-| DELETE | `/api/iot/devices/:deviceId/components/:id` | — | Elimina componente (cascade: telemetria). I nodi AutoEngine collegati restano, con `iotComponentId = null`. 404 se inesistente |
+| GET | `/api/iot/devices/:deviceId/components/:id` | — | Singolo componente. 404 se inesistente o di un altro device |
+| PATCH | `/api/iot/devices/:deviceId/components/:id` | `DeviceComponentDto` | Aggiornamento parziale. 404 se inesistente o di un altro device |
+| DELETE | `/api/iot/devices/:deviceId/components/:id` | — | Elimina componente (cascade: telemetria). I nodi AutoEngine collegati restano, con `iotComponentId = null`. 404 se inesistente o di un altro device (nessuna cancellazione) |
 | GET | `/api/iot/devices/:deviceId/components/:id/telemetry?limit=N` | — | Log telemetria (default 100, `createdAt DESC`) |
 | GET | `/api/iot/devices/:deviceId/components/:id/telemetry/latest` | — | Ultimo log — usare per conoscere lo stato attuale del component |
-| POST | `/api/iot/devices/:deviceId/components/:id/command` | `CommandDto` | Imposta un comando pendente sul component; restituisce il `DeviceComponentDto` aggiornato |
+| POST | `/api/iot/devices/:deviceId/components/:id/command` | `CommandDto` | Imposta un comando pendente sul component; restituisce il `DeviceComponentDto` aggiornato. 404 se inesistente o di un altro device |
 
 Tutte le risposte che restituiscono componenti usano `DeviceComponentDto` con `device` e `linkedNodes` popolati.
 
@@ -47,7 +49,7 @@ Per avvisare l'utente prima della cancellazione, i nodi collegati sono in `linke
 | Metodo | Path | Descrizione |
 | --- | --- | --- |
 | GET | `/api/iot/telemetry-logs?limit=N` | Log di tutti i componenti, ordinati `createdAt DESC`. `limit` opzionale: se assente restituisce tutti i log |
-| GET | `/api/iot/telemetry-logs/:id` | Singolo log |
+| GET | `/api/iot/telemetry-logs/:id` | Singolo log. 404 `TelemetryLog {id} not found` se inesistente |
 
 ## 4.3bis Driver — /api/iot/drivers
 

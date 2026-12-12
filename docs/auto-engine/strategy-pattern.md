@@ -134,6 +134,7 @@ Placeholder senza logica. Può avere figli — utile per strutturare l'albero.
 | `delay_from_child` | `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverter` | number | No | Secondi di attesa prima di cambiare stato |
 | `delay_from_child_direction` | come `delay_from_child` (figlio) | select | No | `both` (default), `on`, `off` — transizioni a cui applicare il delay |
 | `delay_from_child_reference` | come `delay_from_child` (figlio) | select | No | `actual` (default), `desired` — stato dei figli/sorgente letto da `calculateDesired` |
+| `evaluate_on_desired` | `proxy_mirror`, `out_logic_or`, `out_logic_and` | boolean | No | Default false. Se `true` `calculateDesired` legge il desired dei figli/sorgente, indipendentemente dal delay |
 | `hysteresis` | `out_thermostat` | number | No | Soglia differenziale in gradi, default `0.5` |
 
 ## Aggiungere una nuova category

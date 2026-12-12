@@ -50,12 +50,14 @@ Disponibile per: `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverte
 
 Il timer parte sempre da `desired_value_updated_at` del nodo.
 
+Il valore letto da `calculateDesired` può essere il `desired_value` anche senza delay, con l'attributo indipendente `evaluate_on_desired` (boolean, default `false`, sui tipi `proxy_mirror`, `out_logic_or`, `out_logic_and`). `referenceValue` legge il desired se `evaluate_on_desired = true` **oppure** `delay_from_child_reference = desired`; altrimenti legge l'actual. `evaluate_on_desired` non tocca il timer del delay: cambia solo il momento in cui cambia il desired del nodo, e quindi `desired_value_updated_at` da cui il timer parte.
+
 ```typescript
 // updateActual delle 4 strategy
 return actualAfterDelay(node);
 
 // calculateDesired: valore del figlio/sorgente secondo il reference
-const value = referenceValue(node, child); // child.actualValue | child.desiredValue
+const value = referenceValue(node, child); // child.desiredValue se evaluate_on_desired o reference=desired, altrimenti child.actualValue
 ```
 
 ### Reference: actual vs desired

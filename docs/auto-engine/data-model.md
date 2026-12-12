@@ -116,6 +116,7 @@ Table auen_node_tag {
 
 - Se `true`: nodo senza corrispondenza hardware, bordo tratteggiato blu in topologia
 - Per `fake`: sempre `true`, immutabile — non viene mostrata la checkbox in UI
+- Per `proxy_mirror` (Relè copiante): default `true` in creazione se `is_logical` è omesso e non è indicato un componente IoT; un valore esplicito viene rispettato
 
 ## Attributi standard per category
 
@@ -126,6 +127,7 @@ Table auen_node_tag {
 | `delay_from_child` | `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverter` | number | No | Secondi di attesa prima che `actual` segua `desired` (vedi [logic-engine.md](logic-engine.md#gestione-del-delay--delay_from_child)) |
 | `delay_from_child_direction` | come `delay_from_child` | select | No | Figlio di `delay_from_child`. `both` (default) / `on` (solo verso `'1'`) / `off` (solo verso `'0'`). Per valori non booleani vale sempre `both` |
 | `delay_from_child_reference` | come `delay_from_child` | select | No | Figlio di `delay_from_child`. `actual` (default) / `desired`: stato dei figli (o del sorgente per i proxy) da cui il nodo calcola il proprio desired |
+| `evaluate_on_desired` | `proxy_mirror`, `out_logic_or`, `out_logic_and` | boolean | No | Default false. Se `true` il nodo calcola il proprio desired dal `desired_value` del sorgente/dei figli invece che dall'`actual_value`. Indipendente da `delay_from_child` (vedi [strategy-catalog.md](strategy-catalog.md#valore-letto-dai-relè--evaluate_on_desired)) |
 | `hysteresis` | `out_thermostat` | number | No | Soglia differenziale in gradi, default `0.5` |
 
 ## Gerarchia degli attributi
