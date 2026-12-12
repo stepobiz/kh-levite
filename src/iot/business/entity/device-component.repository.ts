@@ -31,7 +31,11 @@ export class DeviceComponentRepository {
   }
 
   update(id: number, data: Prisma.IotDeviceComponentUpdateInput) {
-    return this.prisma.iotDeviceComponent.update({ where: { id }, data });
+    return this.prisma.iotDeviceComponent.update({
+      where: { id },
+      data,
+      include: { device: { include: { params: true } }, auenNodes: { select: { id: true, code: true, description: true } } },
+    });
   }
 
   setNextValue(id: number, value: string | null) {

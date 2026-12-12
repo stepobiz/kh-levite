@@ -71,7 +71,7 @@ Copia `actual_value` dal nodo sorgente. Può avere `delay_from_child`. **Attribu
 
 | Metodo | Comportamento |
 | --- | --- |
-| `calculateDesired` | Copia `actual_value` del sorgente (`desired_value` se `delay_from_child_reference = desired`). Se non trovato: conservativo |
+| `calculateDesired` | Copia `actual_value` del sorgente (`desired_value` se `evaluate_on_desired = true`). Se non trovato: conservativo |
 | `updateActual` | Passthrough con delay opzionale (`delay_from_child`, filtrabile per direzione con `delay_from_child_direction`) |
 | `syncHardware` | Dinamico — delega al sorgente |
 
@@ -81,27 +81,27 @@ Come `proxy_mirror` ma inverte il valore. **Solo per sorgenti** `value_type = 'b
 
 | Metodo | Comportamento |
 | --- | --- |
-| `calculateDesired` | Copia e inverte `'1'`↔`'0'` (dal valore indicato da `delay_from_child_reference`). Se sorgente non boolean: conservativo |
+| `calculateDesired` | Copia e inverte `'1'`↔`'0'` (dal `desired_value` del sorgente se `evaluate_on_desired = true`). Se sorgente non boolean: conservativo |
 | `updateActual` | Passthrough con delay opzionale (`delay_from_child` + `delay_from_child_direction`) |
 | `syncHardware` | Dinamico — delega al sorgente |
 
 ### `out_logic_or`
 
-Attivo se almeno uno dei child ha `actual_value = '1'` (o `desired_value` con `delay_from_child_reference = desired`). Supporta `delay_from_child` con direzione configurabile.
+Attivo se almeno uno dei child ha `actual_value = '1'` (o `desired_value` con `evaluate_on_desired = true`). Supporta `delay_from_child` con direzione configurabile.
 
 | Metodo | Comportamento |
 | --- | --- |
-| `calculateDesired` | `'1'` se almeno un child ha actual (o desired, secondo il reference) = '1' |
+| `calculateDesired` | `'1'` se almeno un child ha actual (o desired, con `evaluate_on_desired`) = '1' |
 | `updateActual` | Passthrough con delay opzionale (`delay_from_child` + `delay_from_child_direction`) |
 | `syncHardware` | `WRITE` |
 
 ### `out_logic_and`
 
-Attivo solo se tutti i child hanno `actual_value = '1'` (o `desired_value` con `delay_from_child_reference = desired`). Supporta `delay_from_child` con direzione configurabile.
+Attivo solo se tutti i child hanno `actual_value = '1'` (o `desired_value` con `evaluate_on_desired = true`). Supporta `delay_from_child` con direzione configurabile.
 
 | Metodo | Comportamento |
 | --- | --- |
-| `calculateDesired` | `'1'` solo se tutti i child hanno actual (o desired, secondo il reference) = '1' |
+| `calculateDesired` | `'1'` solo se tutti i child hanno actual (o desired, con `evaluate_on_desired`) = '1' |
 | `updateActual` | Passthrough con delay opzionale (`delay_from_child` + `delay_from_child_direction`) |
 | `syncHardware` | `WRITE` |
 
@@ -133,8 +133,7 @@ Placeholder senza logica. Può avere figli — utile per strutturare l'albero.
 | `source_node_id` | `proxy_mirror`, `proxy_inverter` | auen_node | **Sì** | ID del nodo sorgente |
 | `delay_from_child` | `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverter` | number | No | Secondi di attesa prima di cambiare stato |
 | `delay_from_child_direction` | come `delay_from_child` (figlio) | select | No | `both` (default), `on`, `off` — transizioni a cui applicare il delay |
-| `delay_from_child_reference` | come `delay_from_child` (figlio) | select | No | `actual` (default), `desired` — stato dei figli/sorgente letto da `calculateDesired` |
-| `evaluate_on_desired` | `proxy_mirror`, `out_logic_or`, `out_logic_and` | boolean | No | Default false. Se `true` `calculateDesired` legge il desired dei figli/sorgente, indipendentemente dal delay |
+| `evaluate_on_desired` | `proxy_mirror`, `proxy_inverter`, `out_logic_or`, `out_logic_and` | boolean | No | Default false. Se `true` `calculateDesired` legge il desired dei figli/sorgente, indipendentemente dal delay |
 | `hysteresis` | `out_thermostat` | number | No | Soglia differenziale in gradi, default `0.5` |
 
 ## Aggiungere una nuova category

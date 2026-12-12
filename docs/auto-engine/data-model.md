@@ -126,13 +126,12 @@ Table auen_node_tag {
 | `source_node_id` | `proxy_mirror`, `proxy_inverter` | auen_node | **Sì** | ID del nodo sorgente |
 | `delay_from_child` | `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverter` | number | No | Secondi di attesa prima che `actual` segua `desired` (vedi [logic-engine.md](logic-engine.md#gestione-del-delay--delay_from_child)) |
 | `delay_from_child_direction` | come `delay_from_child` | select | No | Figlio di `delay_from_child`. `both` (default) / `on` (solo verso `'1'`) / `off` (solo verso `'0'`). Per valori non booleani vale sempre `both` |
-| `delay_from_child_reference` | come `delay_from_child` | select | No | Figlio di `delay_from_child`. `actual` (default) / `desired`: stato dei figli (o del sorgente per i proxy) da cui il nodo calcola il proprio desired |
-| `evaluate_on_desired` | `proxy_mirror`, `out_logic_or`, `out_logic_and` | boolean | No | Default false. Se `true` il nodo calcola il proprio desired dal `desired_value` del sorgente/dei figli invece che dall'`actual_value`. Indipendente da `delay_from_child` (vedi [strategy-catalog.md](strategy-catalog.md#valore-letto-dai-relè--evaluate_on_desired)) |
+| `evaluate_on_desired` | `proxy_mirror`, `proxy_inverter`, `out_logic_or`, `out_logic_and` | boolean | No | Default false. Se `true` il nodo calcola il proprio desired dal `desired_value` del sorgente/dei figli invece che dall'`actual_value`. Indipendente da `delay_from_child` (vedi [strategy-catalog.md](strategy-catalog.md#valore-letto-dai-relè--evaluate_on_desired)) |
 | `hysteresis` | `out_thermostat` | number | No | Soglia differenziale in gradi, default `0.5` |
 
 ## Gerarchia degli attributi
 
-`auen_attribute_type.parent_attribute_id` permette di definire attributi **figli** di un altro attributo (es. `delay_from_child_direction` e `delay_from_child_reference` sono figli di `delay_from_child`). Regole, applicate dai Business entity del modulo:
+`auen_attribute_type.parent_attribute_id` permette di definire attributi **figli** di un altro attributo (es. `delay_from_child_direction` è figlio di `delay_from_child`). Regole, applicate dai Business entity del modulo:
 
 - **Un solo livello:** un attributo figlio non può avere figli; un attributo che ha figli non può diventare figlio; un attributo non può essere padre di sé stesso; il padre deve esistere.
 - **Cambio padre di un attributo esistente:** rifiutato se l'attributo è già associato a tipi nodo che non hanno il nuovo padre o è valorizzato su nodi che non hanno il nuovo padre.

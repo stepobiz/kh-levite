@@ -3,7 +3,6 @@ import { AuenNodeWithAttributes } from './node-strategy.interface';
 
 const DELAY_FROM_CHILD = 'delay_from_child';
 const DELAY_FROM_CHILD_DIRECTION = 'delay_from_child_direction';
-const DELAY_FROM_CHILD_REFERENCE = 'delay_from_child_reference';
 const EVALUATE_ON_DESIRED = 'evaluate_on_desired';
 
 function _attributeValue(node: AuenNodeWithAttributes, code: string): string | undefined {
@@ -24,16 +23,12 @@ function _isTrue(value: string | undefined): boolean {
 }
 
 /**
- * Value of the child (or proxy source) the node reads to compute its own desired value.
- * It is the child's desired value when evaluate_on_desired is true (independent of any delay)
- * or when delay_from_child_reference is "desired" (child of delay_from_child): the node then
- * follows the child's intention, so its own delay timer starts as soon as the child wants to
- * change, without waiting for the child's own delay. Otherwise it is the child's actual value.
+ * Value of the child (or proxy source) the node reads to compute its own desired value:
+ * its desired value when evaluate_on_desired is true (the node follows the child's intention
+ * without waiting for the child's own delay), otherwise its actual value.
  */
 export function referenceValue(node: AuenNodeWithAttributes, source: AuenNode): string {
-  const useDesired = _isTrue(_attributeValue(node, EVALUATE_ON_DESIRED))
-    || _attributeValue(node, DELAY_FROM_CHILD_REFERENCE) === 'desired';
-  return useDesired ? source.desiredValue : source.actualValue;
+  return _isTrue(_attributeValue(node, EVALUATE_ON_DESIRED)) ? source.desiredValue : source.actualValue;
 }
 
 /** updateActual for strategies supporting delay_from_child: undefined while the delay is still running. */

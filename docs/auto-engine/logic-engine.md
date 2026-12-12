@@ -46,28 +46,27 @@ Disponibile per: `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverte
 | --- | --- | --- |
 | `delay_from_child` | — | Secondi di attesa tra il cambio di `desired_value` e l'allineamento di `actual_value`. Assente, non numerico o `<= 0` → nessun delay |
 | `delay_from_child_direction` (figlio) | `both` | `both` = delay su ON e OFF; `on` = solo transizioni verso `'1'`; `off` = solo verso `'0'`. Se il desired non è booleano (`'1'`/`'0'`, es. proxy_mirror che copia numeri) vale sempre `both` |
-| `delay_from_child_reference` (figlio) | `actual` | Da quale stato dei figli (out_logic_or/and, incluso `thermal_trigger`) o del sorgente (proxy_*) il nodo calcola il proprio desired: `actual` = `actual_value`, `desired` = `desired_value` |
 
 Il timer parte sempre da `desired_value_updated_at` del nodo.
 
-Il valore letto da `calculateDesired` può essere il `desired_value` anche senza delay, con l'attributo indipendente `evaluate_on_desired` (boolean, default `false`, sui tipi `proxy_mirror`, `out_logic_or`, `out_logic_and`). `referenceValue` legge il desired se `evaluate_on_desired = true` **oppure** `delay_from_child_reference = desired`; altrimenti legge l'actual. `evaluate_on_desired` non tocca il timer del delay: cambia solo il momento in cui cambia il desired del nodo, e quindi `desired_value_updated_at` da cui il timer parte.
+Da quale stato dei figli (out_logic_or/and, incluso `thermal_trigger`) o del sorgente (proxy_*) il nodo calcola il proprio desired lo decide l'attributo indipendente `evaluate_on_desired` (boolean, default `false`, sui tipi `proxy_mirror`, `proxy_inverter`, `out_logic_or`, `out_logic_and`): `true` → `desired_value`, altrimenti `actual_value`. Non richiede `delay_from_child` e non tocca il timer del delay: cambia solo il momento in cui cambia il desired del nodo, e quindi `desired_value_updated_at` da cui il timer parte.
 
 ```typescript
 // updateActual delle 4 strategy
 return actualAfterDelay(node);
 
-// calculateDesired: valore del figlio/sorgente secondo il reference
-const value = referenceValue(node, child); // child.desiredValue se evaluate_on_desired o reference=desired, altrimenti child.actualValue
+// calculateDesired: valore del figlio/sorgente
+const value = referenceValue(node, child); // child.desiredValue se evaluate_on_desired, altrimenti child.actualValue
 ```
 
-### Reference: actual vs desired
+### evaluate_on_desired: actual vs desired
 
-Con `actual` il padre "vede" il figlio cambiare solo quando il figlio ha applicato il suo eventuale delay: i ritardi si **sommano**. Con `desired` il padre segue l'intenzione del figlio: il suo `desired_value_updated_at` (e quindi il timer del delay) parte nello stesso ciclo in cui cambia il desired del figlio, e i ritardi **non si sommano**.
+Con `false` (default) il padre "vede" il figlio cambiare solo quando il figlio ha applicato il suo eventuale delay: i ritardi si **sommano**. Con `true` il padre segue l'intenzione del figlio: il suo `desired_value_updated_at` (e quindi il timer del delay) parte nello stesso ciclo in cui cambia il desired del figlio, e i ritardi **non si sommano**.
 
 **Esempio:** valvola (figlio, `delay_from_child = 30`) sotto una pompa `out_logic_or` (padre, `delay_from_child = 10`). Al comando di accensione:
 
-- pompa con `delay_from_child_reference = actual` → la valvola diventa `actual = 1` dopo 30s, la pompa cambia desired in quel momento e passa ON dopo altri 10s: **40s**;
-- pompa con `delay_from_child_reference = desired` → la pompa cambia desired subito insieme alla valvola e passa ON dopo **10s**.
+- pompa con `evaluate_on_desired = false` → la valvola diventa `actual = 1` dopo 30s, la pompa cambia desired in quel momento e passa ON dopo altri 10s: **40s**;
+- pompa con `evaluate_on_desired = true` → la pompa cambia desired subito insieme alla valvola e passa ON dopo **10s**.
 
 Con `delay_from_child_direction = on` la pompa ritarda solo l'accensione e si spegne subito; con `off` si accende subito e ritarda lo spegnimento.
 

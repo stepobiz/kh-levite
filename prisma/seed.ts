@@ -216,16 +216,6 @@ async function main() {
         { value: 'off',  label: 'Solo spegnimento' },
       ]),
     },
-    {
-      code: 'delay_from_child_reference',
-      description: 'Stato dei figli (o della sorgente per i proxy) da cui il nodo calcola il proprio valore desiderato: attuale (attende che il figlio abbia applicato i propri ritardi) o desiderato (il delay parte appena il figlio vuole cambiare stato). Default: actual',
-      dataType: 'select',
-      parentCode: 'delay_from_child',
-      options: JSON.stringify([
-        { value: 'actual',  label: 'Stato attuale del figlio' },
-        { value: 'desired', label: 'Stato desiderato del figlio' },
-      ]),
-    },
   ];
   for (const at of attributeTypes) {
     let parentId: number | null = null;
@@ -241,6 +231,16 @@ async function main() {
     });
   }
 
+  // Attribute types removed from the catalogue: drop node values, then type associations, then the type itself.
+  const obsoleteAttributeCodes = ['delay_from_child_reference'];
+  for (const code of obsoleteAttributeCodes) {
+    const obsolete = await prisma.auenAttributeType.findUnique({ where: { code } });
+    if (!obsolete) continue;
+    await prisma.auenNodeAttribute.deleteMany({ where: { attributeId: obsolete.id } });
+    await prisma.auenNodeTypeAttribute.deleteMany({ where: { attributeId: obsolete.id } });
+    await prisma.auenAttributeType.delete({ where: { id: obsolete.id } });
+  }
+
   // 4. Auen Node Types () + associazioni attributi
   const nodeTypes: {
     category: string;
@@ -254,10 +254,10 @@ async function main() {
     { category: 'node_manual_target',       name: 'Valore manuale bool',                              valueType: 'boolean', attributes: [] },
     { category: 'node_manual_target',       name: 'Valore manuale number',                            valueType: 'number',  attributes: [] },
     { category: 'node_manual_value_by_url', name: 'Valore da URL (number)',                           valueType: 'number',  attributes: [{ code: 'setpoint_url', isRequired: true }] },
-    { category: 'proxy_mirror',             name: 'Relè copiante',                                    valueType: 'boolean', attributes: [{ code: 'source_node_id',   isRequired: true }, { code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'delay_from_child_reference', isRequired: false }, { code: 'evaluate_on_desired', isRequired: false }] },
-    { category: 'proxy_inverter',           name: 'Inverso',                                          valueType: 'boolean', attributes: [{ code: 'source_node_id',   isRequired: true }, { code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'delay_from_child_reference', isRequired: false }] },
-    { category: 'out_logic_or',             name: 'Relè comandato da OR',                             valueType: 'boolean', attributes: [{ code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'delay_from_child_reference', isRequired: false }, { code: 'evaluate_on_desired', isRequired: false }, { code: 'thermal_trigger', isRequired: false }] },
-    { category: 'out_logic_and',            name: 'Relè comandato da AND',                            valueType: 'boolean', attributes: [{ code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'delay_from_child_reference', isRequired: false }, { code: 'evaluate_on_desired', isRequired: false }, { code: 'thermal_trigger', isRequired: false }] },
+    { category: 'proxy_mirror',             name: 'Relè copiante',                                    valueType: 'boolean', attributes: [{ code: 'source_node_id',   isRequired: true }, { code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'evaluate_on_desired', isRequired: false }] },
+    { category: 'proxy_inverter',           name: 'Inverso',                                          valueType: 'boolean', attributes: [{ code: 'source_node_id',   isRequired: true }, { code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'evaluate_on_desired', isRequired: false }] },
+    { category: 'out_logic_or',             name: 'Relè comandato da OR',                             valueType: 'boolean', attributes: [{ code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'evaluate_on_desired', isRequired: false }, { code: 'thermal_trigger', isRequired: false }] },
+    { category: 'out_logic_and',            name: 'Relè comandato da AND',                            valueType: 'boolean', attributes: [{ code: 'delay_from_child', isRequired: false }, { code: 'delay_from_child_direction', isRequired: false }, { code: 'evaluate_on_desired', isRequired: false }, { code: 'thermal_trigger', isRequired: false }] },
     { category: 'out_thermostat',           name: 'Termostato',                                       valueType: 'thermal', attributes: [{ code: 'hysteresis',        isRequired: false }] },
     { category: 'fake',                     name: 'Raggruppatore',                                    valueType: 'boolean', attributes: [] },
   ];
