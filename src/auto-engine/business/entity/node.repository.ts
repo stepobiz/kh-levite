@@ -79,13 +79,13 @@ export class NodeRepository {
     });
   }
 
-  update(id: number, data: { code?: string; description?: string | null; typeId?: number; parentId?: number | null; iotComponentId?: number | null; isLogical?: boolean; attributes?: Array<{ attributeId: number; value: string }> }) {
+  update(id: number, data: { code?: string | null; description?: string | null; typeId?: number; parentId?: number | null; iotComponentId?: number | null; isLogical?: boolean; attributes?: Array<{ attributeId: number; value: string }> }) {
     const prismaData: Record<string, unknown> = {};
     if (data.code !== undefined) prismaData.code = data.code;
     if (data.description !== undefined) prismaData.description = data.description;
     if (data.typeId !== undefined) prismaData.typeId = data.typeId;
-    if ('parentId' in data) prismaData.parentId = data.parentId ?? null;
-    if ('iotComponentId' in data) prismaData.iotComponentId = data.iotComponentId ?? null;
+    if (data.parentId !== undefined) prismaData.parentId = data.parentId;
+    if (data.iotComponentId !== undefined) prismaData.iotComponentId = data.iotComponentId;
     if (data.isLogical !== undefined) prismaData.isLogical = data.isLogical;
     if (data.attributes !== undefined) {
       prismaData.attributes = {

@@ -120,13 +120,12 @@ export class NodeBusiness {
       throw new BadRequestException(`Nodes of category "${nodeType?.category}" are always logical`);
     }
     const resolvedIsLogical = isAlwaysLogical ? true : (dto.isLogical ?? existing.isLogical);
-    const resolvedIotComponentId = isAlwaysLogical
-      ? null
-      : ('iotComponentId' in dto ? dto.iotComponentId : existing.iotComponentId);
-
-    if (resolvedIsLogical && resolvedIotComponentId != null) {
+    if (!isAlwaysLogical && resolvedIsLogical && dto.iotComponentId != null) {
       throw new BadRequestException('A logical node (isLogical=true) cannot have an IoT component');
     }
+    const resolvedIotComponentId = resolvedIsLogical
+      ? null
+      : (dto.iotComponentId !== undefined ? dto.iotComponentId : existing.iotComponentId);
     const categoryChanging = nodeType != null && existing.type.category !== nodeType.category;
     if (resolvedIotComponentId != null && (resolvedIotComponentId !== existing.iotComponentId || categoryChanging)) {
       await this._assertIotComponentAllowed(typeId);
@@ -153,8 +152,8 @@ export class NodeBusiness {
       description: dto.description,
       typeId: dto.typeId,
       parentId: dto.parentId,
-      iotComponentId: isAlwaysLogical ? null : dto.iotComponentId,
-      isLogical: resolvedIsLogical,
+      iotComponentId: resolvedIotComponentId !== existing.iotComponentId ? resolvedIotComponentId : undefined,
+      isLogical: resolvedIsLogical !== existing.isLogical ? resolvedIsLogical : undefined,
       attributes: inputAttributes,
     });
     return NodeMapper.toDto(entity);
