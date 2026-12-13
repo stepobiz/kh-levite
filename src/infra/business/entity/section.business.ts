@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { SectionRepository } from './section.repository';
 import { SectionDto } from '../../dto/section.dto';
 
@@ -16,17 +16,26 @@ export class SectionBusiness {
     return entity;
   }
 
-  create(dto: SectionDto) {
+  async create(dto: SectionDto) {
+    await this._assertCodeAvailable(dto.code);
     return this.repository.create({ code: dto.code, name: dto.name });
   }
 
   async update(id: number, dto: SectionDto) {
     await this.findById(id);
+    if (dto.code !== undefined) await this._assertCodeAvailable(dto.code, id);
     return this.repository.update(id, { code: dto.code, name: dto.name });
   }
 
   async delete(id: number) {
     await this.findById(id);
     return this.repository.delete(id);
+  }
+
+  private async _assertCodeAvailable(code: string, excludeId?: number) {
+    const existing = await this.repository.findByCode(code);
+    if (existing && existing.id !== excludeId) {
+      throw new ConflictException(`Section with code "${code}" already exists`);
+    }
   }
 }

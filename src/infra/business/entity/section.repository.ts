@@ -16,6 +16,10 @@ export class SectionRepository {
     return this.prisma.cfgSection.findUnique({ where: { id }, include: { configurations: true } });
   }
 
+  findByCode(code: string) {
+    return this.prisma.cfgSection.findUnique({ where: { code } });
+  }
+
   create(data: { code: string; name: string }) {
     return this.prisma.cfgSection.create({ data, include: { configurations: true } });
   }

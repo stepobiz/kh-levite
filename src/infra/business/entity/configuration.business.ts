@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigurationRepository } from './configuration.repository';
 import { ConfigurationDto } from '../../dto/configuration.dto';
 
@@ -16,8 +16,11 @@ export class ConfigurationBusiness {
     return entity;
   }
 
-  create(dto: ConfigurationDto) {
+  async create(dto: ConfigurationDto) {
     if (!dto.code) throw new BadRequestException('code is required for creation');
+    if (await this.repository.findByCode(dto.code)) {
+      throw new ConflictException(`Configuration with code "${dto.code}" already exists`);
+    }
     this._assertSelectValid(dto);
     this._assertJsonValid(dto);
     return this.repository.create({
