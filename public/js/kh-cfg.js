@@ -71,7 +71,8 @@ async function handleCfgSectionSubmit(e) {
       closeModal('cfg-section-modal');
       await fetchCfgSections();
     } else {
-      showToast('Errore salvataggio sezione', true);
+      const err = await res.json().catch(() => ({}));
+      showToast(err.message || 'Errore salvataggio sezione', true);
     }
   } catch { showToast('Errore di rete', true); }
 }
