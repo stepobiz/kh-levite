@@ -108,14 +108,14 @@ syncHardware(): 'WRITE' { return 'WRITE'; }
 
 ## Descrizione
 
-Copia `actual_value` dal nodo sorgente. Può avere `delay_from_child` — utile per pompe che devono aspettare che le valvole siano aperte prima di partire. `syncHardware` è dinamico — delega al nodo sorgente.
+Copia `actual_value` dal nodo sorgente (o `desired_value` se `evaluate_on_desired = true`, vedi [Valore letto dai relè](#valore-letto-dai-relè--evaluate_on_desired)). Può avere `delay_from_child` — utile per pompe che devono aspettare che le valvole siano aperte prima di partire. `syncHardware` è dinamico — delega al nodo sorgente. Il delay è gestito dall'helper condiviso `delay-from-child.helper.ts` (vedi [logic-engine.md](logic-engine.md#gestione-del-delay--delay_from_child)).
 
 ## Topologia
 
 ```
-[ out_logic_or "Linea sale stradali" ]
+[ out_logic_or "Linea zona nord" ]
        ↑ source_node_id
-[ proxy_mirror "Pompa Auditorium" ]  (delay_from_child: 10s)
+[ proxy_mirror "Pompa zona nord" ]  (delay_from_child: 10s)
 [ proxy_mirror "Chiller" ]
 ```
 
@@ -124,7 +124,9 @@ Copia `actual_value` dal nodo sorgente. Può avere `delay_from_child` — utile 
 | Attributo | Tipo | Obbligatorio | Note |
 | --- | --- | --- | --- |
 | `source_node_id` | auen_node | **Sì** | ID del nodo da cui copiare actual_value |
-| `delay_from_child` | number | No | Secondi di attesa su entrambe le transizioni ON e OFF |
+| `delay_from_child` | number | No | Secondi di attesa prima che `actual` segua `desired` |
+| `delay_from_child_direction` | select (figlio di `delay_from_child`) | No | `both` (default) / `on` / `off` — transizioni a cui applicare il delay |
+| `evaluate_on_desired` | boolean | No | Default false. Se `true` copia il `desired_value` del sorgente, indipendentemente da `delay_from_child` |
 
 ## Implementazione
 
@@ -133,16 +135,10 @@ calculateDesired(node: AuenNode, allNodes: AuenNode[]): string {
   const sourceId = node.attributes.find(a => a.code === 'source_node_id')?.value;
   if (!sourceId) return node.actual_value;
   const source = allNodes.find(n => n.id === parseInt(sourceId));
-  return source?.actual_value ?? node.actual_value;
+  return source ? referenceValue(node, source) : node.actual_value; // actual o desired del sorgente
 }
 updateActual(node: AuenNode): string | undefined {
-  const delayAttr = node.attributes.find(a => a.code === 'delay_from_child');
-  if (delayAttr && node.desired_value_updated_at) {
-    const waitMs = parseInt(delayAttr.value) * 1000;
-    const elapsed = Date.now() - new Date(node.desired_value_updated_at).getTime();
-    if (elapsed < waitMs) return undefined;
-  }
-  return node.desired_value;
+  return actualAfterDelay(node); // delay_from_child + direction
 }
 syncHardware(node: AuenNode, allNodes: AuenNode[]): 'READ' | 'WRITE' | 'NONE' {
   const sourceId = node.attributes.find(a => a.code === 'source_node_id')?.value;
@@ -167,7 +163,7 @@ Come `ProxyMirrorStrategy` ma inverte il valore. **Solo per nodi sorgente con** 
 
 ## Attributi
 
-Stessi di `proxy_mirror`: `source_node_id` (obbligatorio), `delay_from_child` (opzionale).
+Stessi di `proxy_mirror`: `source_node_id` (obbligatorio), `delay_from_child`, `delay_from_child_direction`, `evaluate_on_desired` (opzionali). Con `evaluate_on_desired = true` inverte il `desired_value` del sorgente invece dell'`actual_value`.
 
 ## Implementazione
 
@@ -177,7 +173,28 @@ calculateDesired(node: AuenNode, allNodes: AuenNode[]): string {
   if (!sourceId) return node.actual_value;
   const source = allNodes.find(n => n.id === parseInt(sourceId));
   if (!source || source.type.value_type !== 'boolean') return node.actual_value;
-  return source.actual_value === '1' ? '0' : '1';
+  return referenceValue(node, source) === '1' ? '0' : '1';
 }
 // updateActual e syncHardware: identici a ProxyMirrorStrategy
 ```
+
+---
+
+# Valore letto dai relè — evaluate_on_desired
+
+Attributo boolean (default `false`, non obbligatorio) associato ai tipi nodo `proxy_mirror` (Relè copiante), `proxy_inverter` (Inverso), `out_logic_or` (Relè comandato da OR), `out_logic_and` (Relè comandato da AND). È l'unico interruttore che fa leggere il desired di sorgente e figli.
+
+Di default un relè calcola il proprio `desired_value` dall'`actual_value` della sorgente (proxy) o dei figli (OR/AND, incluso il confronto con `thermal_trigger`). Con `evaluate_on_desired = true` lo calcola dal loro `desired_value`: il relè reagisce all'intenzione della sorgente/dei figli senza aspettare che questi abbiano applicato i propri ritardi.
+
+La scelta è fatta dall'helper `referenceValue` in `delay-from-child.helper.ts`, usato da tutte le strategy relè:
+
+```typescript
+return evaluate_on_desired === true ? source.desiredValue : source.actualValue;
+```
+
+Interazione con `delay_from_child`:
+
+- `evaluate_on_desired` decide **quale valore** della sorgente/dei figli il relè legge in `calculateDesired`. Non richiede `delay_from_child` e non ne dipende.
+- `delay_from_child` (con `delay_from_child_direction`) decide **quando** l'`actual_value` del relè segue il proprio `desired_value` (`updateActual`). Non è influenzato da `evaluate_on_desired`: il timer parte sempre da `desired_value_updated_at` del relè, che con `evaluate_on_desired = true` cambia prima (insieme al desired del figlio).
+- Combinati: con `evaluate_on_desired = false` i ritardi di figlio e relè si **sommano** (il relè vede il figlio cambiare solo dopo il ritardo del figlio); con `true` il timer del relè parte nello stesso ciclo in cui cambia il desired del figlio e i ritardi **non si sommano** (esempio in [logic-engine.md](logic-engine.md#evaluate_on_desired-actual-vs-desired)).
+- Valori accettati come vero: `'1'` (quello scritto dalla UI) e `'true'`. Assente o qualsiasi altro valore → `false`.

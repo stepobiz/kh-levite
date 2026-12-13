@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsInt, IsOptional, IsString } from 'class-validator';
 
 export class AttributeTypeDto {
   @ApiPropertyOptional()
@@ -24,4 +24,12 @@ export class AttributeTypeDto {
   @IsOptional()
   @IsString()
   options?: string;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Parent attribute type id (one level only). null = root attribute. A child attribute can be set on a node only if the parent is set.' })
+  @IsOptional()
+  @IsInt()
+  parentId?: number | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Output only — code of the parent attribute type' })
+  parentCode?: string | null;
 }

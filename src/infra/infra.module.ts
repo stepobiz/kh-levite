@@ -10,15 +10,18 @@ import { ProcessLogController } from './web/rest/process-log.controller';
 import { ProcessLogBusiness } from './business/entity/process-log.business';
 import { ProcessLogRepository } from './business/entity/process-log.repository';
 import { ProcessLogRetentionProcess } from './process/process-log-retention.process';
+import { AppInfoController } from './web/rest/app-info.controller';
+import { AppInfoBusiness } from './business/app-info.business';
 
 @Module({
   imports: [RealtimeModule],
-  controllers: [ConfigurationController, SectionController, ProcessLogController],
+  controllers: [ConfigurationController, SectionController, ProcessLogController, AppInfoController],
   providers: [
     ConfigurationBusiness, ConfigurationRepository,
     SectionBusiness, SectionRepository,
     ProcessLogBusiness, ProcessLogRepository,
     ProcessLogRetentionProcess,
+    AppInfoBusiness,
   ],
   exports: [ProcessLogBusiness, ConfigurationBusiness],
 })

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { AuenNodeCategory, Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 const NODE_INCLUDE = {
@@ -79,13 +79,13 @@ export class NodeRepository {
     });
   }
 
-  update(id: number, data: { code?: string; description?: string | null; typeId?: number; parentId?: number | null; iotComponentId?: number | null; isLogical?: boolean; attributes?: Array<{ attributeId: number; value: string }> }) {
+  update(id: number, data: { code?: string | null; description?: string | null; typeId?: number; parentId?: number | null; iotComponentId?: number | null; isLogical?: boolean; attributes?: Array<{ attributeId: number; value: string }> }) {
     const prismaData: Record<string, unknown> = {};
     if (data.code !== undefined) prismaData.code = data.code;
     if (data.description !== undefined) prismaData.description = data.description;
     if (data.typeId !== undefined) prismaData.typeId = data.typeId;
-    if ('parentId' in data) prismaData.parentId = data.parentId ?? null;
-    if ('iotComponentId' in data) prismaData.iotComponentId = data.iotComponentId ?? null;
+    if (data.parentId !== undefined) prismaData.parentId = data.parentId;
+    if (data.iotComponentId !== undefined) prismaData.iotComponentId = data.iotComponentId;
     if (data.isLogical !== undefined) prismaData.isLogical = data.isLogical;
     if (data.attributes !== undefined) {
       prismaData.attributes = {
@@ -100,6 +100,17 @@ export class NodeRepository {
     return this.prisma.auenNode.findFirst({
       where: {
         iotComponentId: componentId,
+        ...(excludeNodeId != null ? { id: { not: excludeNodeId } } : {}),
+      },
+      select: { id: true, code: true },
+    });
+  }
+
+  findExclusiveNodeByIotComponentId(componentId: number, categories: AuenNodeCategory[], excludeNodeId?: number) {
+    return this.prisma.auenNode.findFirst({
+      where: {
+        iotComponentId: componentId,
+        type: { category: { in: categories } },
         ...(excludeNodeId != null ? { id: { not: excludeNodeId } } : {}),
       },
       select: { id: true, code: true },
@@ -181,9 +192,26 @@ export class NodeRepository {
     });
   }
 
-  deleteAttribute(nodeId: number, attributeId: number) {
-    return this.prisma.auenNodeAttribute.delete({
+  findAttribute(nodeId: number, attributeId: number) {
+    return this.prisma.auenNodeAttribute.findUnique({
       where: { nodeId_attributeId: { nodeId, attributeId } },
+    });
+  }
+
+  findAttributeTypesByIds(ids: number[]) {
+    return this.prisma.auenAttributeType.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, code: true, parentId: true },
+    });
+  }
+
+  findChildAttributeTypeIds(parentId: number) {
+    return this.prisma.auenAttributeType.findMany({ where: { parentId }, select: { id: true } });
+  }
+
+  deleteAttributes(nodeId: number, attributeIds: number[]) {
+    return this.prisma.auenNodeAttribute.deleteMany({
+      where: { nodeId, attributeId: { in: attributeIds } },
     });
   }
 
@@ -196,8 +224,13 @@ export class NodeRepository {
   }
 
   removeTag(nodeId: number, tagId: number) {
-    return this.prisma.auenNodeTag.delete({
-      where: { nodeId_tagId: { nodeId, tagId } },
+    return this.prisma.auenNodeTag.deleteMany({ where: { nodeId, tagId } });
+  }
+
+  clearIotComponent(componentIds: number[]) {
+    return this.prisma.auenNode.updateMany({
+      where: { iotComponentId: { in: componentIds } },
+      data: { iotComponentId: null },
     });
   }
 
@@ -224,12 +257,12 @@ export class NodeRepository {
     return this.prisma.auenNodeType.findUnique({ where: { id: typeId } });
   }
 
-  async findTypeRequiredAttributeIds(typeId: number): Promise<{ id: number; code: string }[]> {
+  async findTypeRequiredAttributeIds(typeId: number): Promise<{ id: number; code: string; parentId: number | null }[]> {
     const rows = await this.prisma.auenNodeTypeAttribute.findMany({
       where: { nodeTypeId: typeId, isRequired: true },
-      select: { attributeId: true, attribute: { select: { code: true } } },
+      select: { attributeId: true, attribute: { select: { code: true, parentId: true } } },
     });
-    return rows.map(r => ({ id: r.attributeId, code: r.attribute.code }));
+    return rows.map(r => ({ id: r.attributeId, code: r.attribute.code, parentId: r.attribute.parentId }));
   }
 
   findTypeByCategory(category: string, valueType?: string) {

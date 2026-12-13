@@ -2,10 +2,14 @@ import { Controller, Get, Post, Patch, Delete, Param, Body, ParseIntPipe } from 
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { DeviceBusiness } from 'src/iot/business/entity/device.business';
 import { DeviceDto } from 'src/iot/dto/device.dto';
+import { DeviceDeletionProcessBusiness } from 'src/iot/business/device-deletion-process.business';
 
 @Controller('iot/devices')
 export class DeviceController {
-  constructor(private readonly business: DeviceBusiness) {}
+  constructor(
+    private readonly business: DeviceBusiness,
+    private readonly deletionBusiness: DeviceDeletionProcessBusiness,
+  ) {}
 
   @Post()
   @ApiCreatedResponse({ type: DeviceDto })
@@ -22,7 +26,7 @@ export class DeviceController {
   @Get(':id')
   @ApiOkResponse({ type: DeviceDto })
   findById(@Param('id', ParseIntPipe) id: number) {
-    return this.business.findById(id);
+    return this.business.getById(id);
   }
 
   @Patch(':id')
@@ -32,8 +36,8 @@ export class DeviceController {
   }
 
   @Delete(':id')
-  @ApiOkResponse({ description: 'Deleted successfully' })
+  @ApiOkResponse({ description: 'Deleted successfully; AutoEngine nodes linked to its components get iotComponentId = null' })
   delete(@Param('id', ParseIntPipe) id: number) {
-    return this.business.delete(id);
+    return this.deletionBusiness.deleteDevice(id);
   }
 }

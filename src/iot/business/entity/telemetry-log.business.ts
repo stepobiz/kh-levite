@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { TelemetryLogDto } from 'src/iot/dto/telemetry-log.dto';
 import { TelemetryLogRepository } from './telemetry-log.repository';
 import { TelemetryLogMapper } from './telemetry-log.mapper';
@@ -17,9 +17,10 @@ export class TelemetryLogBusiness {
     return list.map(TelemetryLogMapper.toDto);
   }
 
-  async findById(id: number): Promise<TelemetryLogDto | null> {
+  async findById(id: number): Promise<TelemetryLogDto> {
     const entity = await this.repository.findById(id);
-    return entity ? TelemetryLogMapper.toDto(entity) : null;
+    if (!entity) throw new NotFoundException(`TelemetryLog ${id} not found`);
+    return TelemetryLogMapper.toDto(entity);
   }
 
   async findByComponentId(componentId: number, limit: number): Promise<TelemetryLogDto[]> {

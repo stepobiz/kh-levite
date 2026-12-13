@@ -6,6 +6,7 @@ export class NodeAttributeTypeDto {
   @ApiPropertyOptional() code?: string;
   @ApiPropertyOptional() description?: string;
   @ApiPropertyOptional() dataType?: string;
+  @ApiPropertyOptional({ type: Number, nullable: true }) parentId?: number | null;
 }
 
 export class NodeAttributeResponseDto {
@@ -19,7 +20,7 @@ export class NodeDto {
   @ApiPropertyOptional()
   id?: number;
 
-  @ApiProperty({ description: 'Unique readable code (e.g. pompa_stradale_auditorium)' })
+  @ApiProperty({ description: 'Unique readable code (e.g. pump_zone_north)' })
   @IsOptional()
   @IsString()
   code?: string;

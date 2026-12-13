@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DeviceDto } from 'src/iot/dto/device.dto';
 import { DeviceRepository } from './device.repository';
 import { DeviceMapper } from './device.mapper';
@@ -28,12 +28,20 @@ export class DeviceBusiness {
     return entity ? DeviceMapper.toDto(entity) : null;
   }
 
+  async getById(id: number): Promise<DeviceDto> {
+    const entity = await this.repository.findById(id);
+    if (!entity) throw new NotFoundException(`Device ${id} not found`);
+    return DeviceMapper.toDto(entity);
+  }
+
   async update(id: number, dto: DeviceDto): Promise<DeviceDto> {
+    await this.getById(id);
     const entity = await this.repository.update(id, DeviceMapper.toUpdateInput(dto));
     return DeviceMapper.toDto(entity);
   }
 
   async delete(id: number): Promise<void> {
+    if (!(await this.repository.findById(id))) throw new NotFoundException(`Device ${id} not found`);
     await this.telemetryLogRepository.deleteByDeviceId(id);
     await this.componentRepository.deleteByDeviceId(id);
     await this.repository.delete(id);

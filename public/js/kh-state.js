@@ -24,6 +24,7 @@ let nodeFilterTagId = '';
 
 // --- Node collapse state ---
 const collapsedNodes = new Set(); // nodeId dei nodi collassati (i figli non vengono mostrati)
+let collapsedNodesTouched = false; // false finché l'utente non espande/comprime: tutto aperto per default, non è uno stato scelto
 
 // --- Topology collapse state ---
 const collapsedTopoNodes = new Set();

@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { TelemetryLogBusiness } from 'src/iot/business/entity/telemetry-log.business';
 import { TelemetryLogDto } from 'src/iot/dto/telemetry-log.dto';
@@ -16,7 +16,7 @@ export class TelemetryLogController {
 
   @Get(':id')
   @ApiOkResponse({ type: TelemetryLogDto })
-  findById(@Param('id') id: number) {
+  findById(@Param('id', ParseIntPipe) id: number) {
     return this.business.findById(id);
   }
 }

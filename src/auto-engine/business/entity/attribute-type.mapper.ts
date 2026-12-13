@@ -8,6 +8,7 @@ export class AttributeTypeMapper {
       description: dto.description ?? null,
       dataType: dto.dataType!,
       options: dto.dataType === 'select' ? (dto.options ?? null) : null,
+      ...(dto.parentId != null ? { parent: { connect: { id: dto.parentId } } } : {}),
     };
   }
 
@@ -19,6 +20,9 @@ export class AttributeTypeMapper {
       data.dataType = dto.dataType;
       data.options = dto.dataType === 'select' ? (dto.options ?? null) : null;
     }
+    if (dto.parentId !== undefined) {
+      data.parent = dto.parentId === null ? { disconnect: true } : { connect: { id: dto.parentId } };
+    }
     return data;
   }
 
@@ -29,6 +33,8 @@ export class AttributeTypeMapper {
       description: entity.description,
       dataType: entity.dataType,
       options: entity.options ?? undefined,
+      parentId: entity.parentId ?? null,
+      parentCode: entity.parent?.code ?? null,
     };
   }
 }

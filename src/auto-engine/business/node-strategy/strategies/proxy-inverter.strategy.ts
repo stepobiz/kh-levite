@@ -1,4 +1,5 @@
 import { AuenNodeWithAttributes, LogicEngineContext, NodeStrategy } from '../node-strategy.interface';
+import { actualAfterDelay, referenceValue } from '../delay-from-child.helper';
 import { StrategyFactory } from '../strategy.factory';
 
 export class ProxyInverterStrategy implements NodeStrategy {
@@ -13,19 +14,11 @@ export class ProxyInverterStrategy implements NodeStrategy {
     if (!sourceNode) return node.actualValue;
 
     if (sourceNode.type.valueType !== 'boolean') return node.actualValue;
-    return sourceNode.actualValue === '1' ? '0' : '1';
+    return referenceValue(node, sourceNode) === '1' ? '0' : '1';
   }
 
   updateActual(node: AuenNodeWithAttributes): string | undefined {
-    const delayAttr = node.attributes.find(a => a.attribute.code === 'delay_from_child');
-    if (delayAttr && node.desiredValueUpdatedAt) {
-      const waitMs = parseInt(delayAttr.value, 10) * 1000;
-      if (!isNaN(waitMs) && waitMs > 0) {
-        const elapsed = Date.now() - new Date(node.desiredValueUpdatedAt).getTime();
-        if (elapsed < waitMs) return undefined;
-      }
-    }
-    return node.desiredValue;
+    return actualAfterDelay(node);
   }
 
   syncHardware(node?: AuenNodeWithAttributes, allNodes?: AuenNodeWithAttributes[]): 'READ' | 'WRITE' | 'NONE' {

@@ -77,7 +77,7 @@ async function handleCfgSectionSubmit(e) {
 }
 
 async function deleteCfgSection(id) {
-  if (!confirm('Eliminare questa sezione?')) return;
+  if (!await khConfirm('Eliminare questa sezione?', { title: 'Elimina sezione', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/cfg/sections/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Sezione eliminata' : 'Errore eliminazione', !res.ok);
@@ -398,7 +398,7 @@ async function handleCfgEditValueSubmit(e) {
 }
 
 async function deleteCfgConfig(code) {
-  if (!confirm(`Eliminare la configurazione "${code}"?`)) return;
+  if (!await khConfirm(`Eliminare la configurazione "${code}"?`, { title: 'Elimina configurazione', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/cfg/configurations/${encodeURIComponent(code)}`, { method: 'DELETE' });
     showToast(res.ok ? 'Configurazione eliminata' : 'Errore eliminazione', !res.ok);

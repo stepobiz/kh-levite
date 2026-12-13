@@ -34,17 +34,20 @@ function buildNodeTree(nodes) {
 }
 
 function toggleNodeCollapse(nodeId) {
+  collapsedNodesTouched = true;
   if (collapsedNodes.has(nodeId)) collapsedNodes.delete(nodeId);
   else collapsedNodes.add(nodeId);
   renderAuenNodes();
 }
 
 function expandAllNodes() {
+  collapsedNodesTouched = true;
   collapsedNodes.clear();
   renderAuenNodes();
 }
 
 function collapseAllNodes() {
+  collapsedNodesTouched = true;
   auenNodes.forEach(n => {
     if (auenNodes.some(c => c.parentId === n.id)) collapsedNodes.add(n.id);
   });
@@ -131,16 +134,49 @@ function renderAuenNodes() {
   }).join('');
 }
 
-function _buildParentOptions(nodes, parentId, depth) {
-  const children = nodes.filter(n => (n.parentId ?? null) === parentId).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
-  const lines = [];
-  const prefix = depth > 0 ? '  '.repeat(depth) + '└ ' : '';
-  children.forEach(n => {
-    lines.push(`<option value="${n.id}">${prefix}${esc(n.code ?? `#${n.id}`)}</option>`);
-    lines.push(..._buildParentOptions(nodes, n.id, depth + 1));
-  });
-  return lines;
+// Where the user is in the UI: the root shown in Topologia, or the only root left by the tag filter in Nodi,
+// plus the branches open there. Used to open the node picker on the same place.
+function _nodePickerUiContext() {
+  const parentIds = new Set(auenNodes.map(n => n.parentId).filter(id => id != null));
+  const expandedIds = [];
+  function collectOpen(rootIds, collapsed) {
+    const stack = [...rootIds];
+    const seen = new Set();
+    while (stack.length) {
+      const id = stack.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (!parentIds.has(id) || collapsed.has(id)) continue;
+      expandedIds.push(id);
+      auenNodes.forEach(c => { if (c.parentId === id) stack.push(c.id); });
+    }
+  }
+  if (document.getElementById('topology')?.classList.contains('active')) {
+    const rootId = Number(document.getElementById('topology-root-select')?.value) || null;
+    if (rootId && auenNodes.some(n => n.id === rootId)) collectOpen([rootId], collapsedTopoNodes);
+    return { preselect: rootId, expandedIds };
+  }
+  if (document.getElementById('auen-nodes')?.classList.contains('active')) {
+    const roots = auenNodes.filter(n => !n.parentId
+      && (!nodeFilterTagId || (n.tags || []).some(t => String(t.tagId) === nodeFilterTagId)));
+    if (collapsedNodesTouched) collectOpen(roots.map(n => n.id), collapsedNodes);
+    return { preselect: roots.length === 1 ? roots[0].id : null, expandedIds };
+  }
+  return { preselect: null, expandedIds };
 }
+
+let nodeParentPicker = null;
+let nodeIsLogicalTouched = false;
+let attrValueInput = null;
+let nodeAttrInlineInputs = {};
+let nodeCreateAttrInputs = [];
+
+let nodeModalMode = 'edit';
+let nodeActiveTab = 'main';
+let nodeWizardStep = 1;
+let nodeCreateAttrsTypeId = null;
+let nodeCreateNeedsAttrs = null;
+let _nodeCreateAttrsReq = 0;
 
 async function openNodeModal(id = null) {
   const node = id != null ? auenNodes.find(n => n.id === id) : null;
@@ -151,149 +187,209 @@ async function openNodeModal(id = null) {
       `<option value="${nt.id}">${esc(nt.name)} (${esc(nt.category)})</option>`
     ).join('');
 
-  const parentSelect = document.getElementById('node-parent-select');
-  parentSelect.innerHTML = '<option value="">— nessuno (radice) —</option>' +
-    _buildParentOptions(auenNodes.filter(n => n.id !== id), null, 0).join('');
-
   const form = document.getElementById('node-form');
   form.reset();
   form.recordId.value = node?.id ?? '';
   form.code.value = node?.code ?? '';
   form.description.value = node?.description ?? '';
   form.typeId.value = node?.typeId ?? '';
-  form.parentId.value = node?.parentId ?? '';
+
+  const uiCtx = _nodePickerUiContext();
+  nodeParentPicker = khNodePicker(document.getElementById('node-parent-picker'), {
+    value: node?.parentId ?? null,
+    preselect: node ? null : uiCtx.preselect,
+    expandedIds: uiCtx.expandedIds,
+    excludeIds: node ? khNodeDescendantIds(node.id) : [],
+    inputEl: document.getElementById('node-parent-input'),
+    allowNone: true,
+    title: 'Scegli nodo padre',
+  });
+
   const isLogicalChk = document.getElementById('node-is-logical');
   if (isLogicalChk) isLogicalChk.checked = node?.isLogical ?? false;
-  const isFakeNode = node?.type?.category === 'fake';
-  const isLogicalRow = isLogicalChk?.closest('.form-row');
-  if (isLogicalRow) isLogicalRow.style.display = isFakeNode ? 'none' : '';
-
-  await _populateIotComponentSearch(form, node);
+  nodeIsLogicalTouched = false;
+  _syncIsLogicalRow();
 
   document.getElementById('node-type-select').disabled = id != null && !nodeTypeEditAllowed;
 
   document.getElementById('node-modal-title').textContent =
     node ? `Modifica — ${node.code ?? `#${node.id}`}` : 'Nuovo Nodo';
 
-  const attrSection = document.getElementById('node-attributes-section');
-  const attrHint = document.getElementById('node-attributes-hint');
-  const tagSection = document.getElementById('node-tags-section');
-  const createAttrsSection = document.getElementById('node-create-attrs-section');
-  if (node) {
-    attrSection.classList.remove('hidden');
-    tagSection.classList.remove('hidden');
-    attrHint.classList.add('hidden');
-    createAttrsSection.classList.add('hidden');
-    document.getElementById('node-create-attrs-list').innerHTML = '';
-    renderNodeAttributesList(node.id, node.attributes || []);
-    populateAttrTypeSelect();
-    document.getElementById('attr-type-select').value = '';
-    document.getElementById('attr-value-input').value = '';
-    document.getElementById('attr-value-input').classList.remove('hidden');
-    const attrNodeSel = document.getElementById('attr-node-select');
-    attrNodeSel.classList.add('hidden');
-    attrNodeSel.value = '';
-    renderNodeTagsList(node.id, node.tags || []);
-    populateTagNodeSelect(node.id);
-  } else {
-    attrSection.classList.add('hidden');
-    tagSection.classList.add('hidden');
-    attrHint.classList.add('hidden');
-    createAttrsSection.classList.add('hidden');
-    document.getElementById('node-create-attrs-list').innerHTML = '';
-  }
+  _resetNodeCreateAttrs();
 
-  const deleteBtn = document.getElementById('node-delete-btn');
-  if (deleteBtn) deleteBtn.classList.toggle('hidden', id == null);
+  if (node) {
+    _fillNodeEditTabs(node);
+    document.getElementById('attr-type-select').value = '';
+    onAttrTypeChange();
+    _setNodeModalMode('edit');
+  } else {
+    _setNodeModalMode('create');
+  }
 
   document.getElementById('node-modal').classList.add('show');
 }
 
-async function openChildNodeModal(parentId) {
-  await openNodeModal(null);
-  const form = document.getElementById('node-form');
-  form.elements['parentId'].value = String(parentId);
-  document.getElementById('node-parent-select').disabled = true;
-  const parent = auenNodes.find(n => n.id === parentId);
-  document.getElementById('node-modal-title').textContent =
-    `Nuovo figlio di ${esc(parent?.code ?? `#${parentId}`)}`;
+function _fillNodeEditTabs(node) {
+  renderNodeAttributesList(node.id, node.attributes || []);
+  populateAttrTypeSelect(node.attributes || []);
+  renderNodeTagsList(node.id, node.tags || []);
+  populateTagNodeSelect(node.id);
+  const canLink = node.isLogical === false && NC_LINKABLE_CATEGORIES.includes(node.type?.category);
+  document.getElementById('node-tab-btn-component').classList.toggle('hidden', !canLink);
 }
 
-function populateAttrTypeSelect() {
+function _setNodeModalMode(mode) {
+  nodeModalMode = mode;
+  const isEdit = mode === 'edit';
+  document.getElementById('node-tabs').classList.toggle('hidden', !isEdit);
+  document.getElementById('node-wizard-steps').classList.toggle('hidden', mode !== 'create');
+  document.getElementById('node-delete-btn').classList.toggle('hidden', !isEdit);
+  document.getElementById('node-cancel-btn').textContent = isEdit ? 'Chiudi' : 'Annulla';
+  _syncNodeCreateInfo();
+  if (isEdit) switchNodeTab('main');
+  else _setNodeWizardStep(1);
+}
+
+function _showNodePanel(panel) {
+  document.querySelectorAll('#node-form .kh-tab-panel').forEach(el =>
+    el.classList.toggle('hidden', el.dataset.panel !== panel));
+}
+
+function switchNodeTab(tab) {
+  nodeActiveTab = tab;
+  document.querySelectorAll('#node-tabs .kh-tab').forEach(el =>
+    el.classList.toggle('active', el.dataset.tab === tab));
+  _showNodePanel(tab);
+  const submitBtn = document.getElementById('node-submit-btn');
+  submitBtn.textContent = 'Salva';
+  submitBtn.classList.toggle('hidden', tab !== 'main');
+  document.getElementById('node-apply-btn').classList.toggle('hidden', tab !== 'main');
+  document.getElementById('node-wizard-back-btn').classList.add('hidden');
+  document.getElementById('node-wizard-next-btn').classList.add('hidden');
+  if (tab === 'component') {
+    const nodeId = Number(document.getElementById('node-form').recordId.value);
+    _loadNodeComponentTab(nodeId);
+  }
+}
+
+function _setNodeWizardStep(step) {
+  nodeWizardStep = step;
+  const isClone = nodeModalMode === 'clone';
+  const skipAttrs = nodeCreateNeedsAttrs === false;
+  document.querySelectorAll('#node-wizard-steps .kh-step').forEach(el => {
+    const n = Number(el.dataset.step);
+    const skipped = n === 2 && skipAttrs;
+    el.classList.toggle('skipped', skipped);
+    el.classList.toggle('active', !skipped && n === step);
+    el.classList.toggle('done', !skipped && n < step);
+  });
+  _showNodePanel(step === 1 ? 'main' : 'create-attrs');
+  const lastStep = isClone || step === 2 || skipAttrs;
+  const submitBtn = document.getElementById('node-submit-btn');
+  submitBtn.textContent = isClone ? 'Clona' : 'Crea';
+  submitBtn.classList.toggle('hidden', !lastStep);
+  document.getElementById('node-apply-btn').classList.add('hidden');
+  document.getElementById('node-wizard-back-btn').classList.toggle('hidden', isClone || step === 1);
+  document.getElementById('node-wizard-next-btn').classList.toggle('hidden', lastStep);
+}
+
+function _resetNodeCreateAttrs() {
+  _nodeCreateAttrsReq++;
+  nodeCreateAttrsTypeId = null;
+  nodeCreateNeedsAttrs = null;
+  document.getElementById('node-create-attrs-list').innerHTML = '';
+  nodeCreateAttrInputs = [];
+}
+
+// Returns true when the required attributes of typeId are loaded and nodeCreateNeedsAttrs is up to date.
+async function _ensureNodeCreateAttrs(typeId) {
+  if (!typeId) { _resetNodeCreateAttrs(); return false; }
+  if (typeId === nodeCreateAttrsTypeId) return true;
+  const req = ++_nodeCreateAttrsReq;
+  const count = await _loadNodeTypeAttrsForCreate(typeId, req);
+  if (req !== _nodeCreateAttrsReq || count == null) return false;
+  nodeCreateAttrsTypeId = typeId;
+  nodeCreateNeedsAttrs = count > 0;
+  return true;
+}
+
+// Returns 'submit' when step 2 is not needed and the node can be created straight away.
+async function nodeWizardNext() {
+  const panel = document.querySelector('#node-form .kh-tab-panel[data-panel="main"]');
+  const invalid = [...panel.querySelectorAll('input, select')].find(el => !el.checkValidity());
+  if (invalid) { invalid.reportValidity(); return null; }
+  const typeId = Number(document.getElementById('node-type-select').value);
+  if (!(await _ensureNodeCreateAttrs(typeId))) return null;
+  if (!nodeCreateNeedsAttrs) { _setNodeWizardStep(1); return 'submit'; }
+  _setNodeWizardStep(2);
+  return 'step2';
+}
+
+function nodeWizardBack() {
+  _setNodeWizardStep(1);
+}
+
+async function openChildNodeModal(parentId) {
+  await openNodeModal(null);
+  nodeParentPicker.setValue(parentId);
+  nodeParentPicker.setDisabled(true);
+  const parent = auenNodes.find(n => n.id === parentId);
+  document.getElementById('node-modal-title').textContent =
+    `Nuovo figlio di ${parent?.code ?? `#${parentId}`}`;
+}
+
+function populateAttrTypeSelect(nodeAttributes) {
   const select = document.getElementById('attr-type-select');
+  const setIds = new Set(nodeAttributes.map(a => a.attributeId));
+  const available = auenAttributeTypes.filter(at => at.parentId == null || setIds.has(at.parentId));
   select.innerHTML = '<option value="">— seleziona attributo —</option>' +
-    auenAttributeTypes.map(at =>
-      `<option value="${at.id}">${esc(at.code)} (${esc(at.dataType)})</option>`
-    ).join('');
+    orderAttrsByHierarchy(available, at => at.id, at => at.parentId ?? null)
+      .map(({ item, isChild }) => attrTypeOptionHtml(item, isChild))
+      .join('');
 }
 
 function onAttrTypeChange() {
   const attrTypeId = Number(document.getElementById('attr-type-select').value);
   const at = auenAttributeTypes.find(x => x.id === attrTypeId);
-  const isNodeType = at?.dataType === 'auen_node';
-  const isSelectType = at?.dataType === 'select';
-  const input = document.getElementById('attr-value-input');
-  const nodeSelect = document.getElementById('attr-node-select');
-  const attrSelect = document.getElementById('attr-select-input');
-  if (isNodeType) {
-    input.classList.add('hidden');
-    nodeSelect.classList.remove('hidden');
-    if (attrSelect) attrSelect.classList.add('hidden');
-    populateAttrNodeSelect();
-  } else if (isSelectType) {
-    input.classList.add('hidden');
-    nodeSelect.classList.add('hidden');
-    nodeSelect.value = '';
-    if (attrSelect) {
-      attrSelect.classList.remove('hidden');
-      _populateAttrSelectOptions(attrSelect, at.options);
-    }
-  } else {
-    nodeSelect.classList.add('hidden');
-    nodeSelect.value = '';
-    if (attrSelect) attrSelect.classList.add('hidden');
-    input.classList.remove('hidden');
-    input.value = '';
-  }
-}
-
-function _populateAttrSelectOptions(sel, optionsJson) {
-  try {
-    const opts = JSON.parse(optionsJson ?? '[]');
-    sel.innerHTML = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
-  } catch { sel.innerHTML = ''; }
-}
-
-function populateAttrNodeSelect() {
   const currentNodeId = Number(document.getElementById('node-form').recordId.value);
-  const select = document.getElementById('attr-node-select');
-  select.innerHTML = '<option value="">— seleziona nodo —</option>' +
-    _buildParentOptions(auenNodes.filter(n => n.id !== currentNodeId), null, 0).join('');
+  attrValueInput = khAttrInput(document.getElementById('attr-value-input'), at ?? { dataType: 'string' }, {
+    disabled: !at,
+    pickerOpts: _attrNodePickerOpts(currentNodeId, null),
+  });
+}
+
+// Picker options for an auen_node attribute value; currentNodeId (the node being edited) is not selectable.
+function _attrNodePickerOpts(currentNodeId, value) {
+  return {
+    value,
+    expandedIds: _nodePickerUiContext().expandedIds,
+    excludeIds: currentNodeId ? [currentNodeId] : [],
+    compact: true,
+  };
+}
+
+// Attribute type of a node attribute row: the loaded catalog entry (with options) or the row's own summary.
+function _nodeAttrType(a) {
+  return auenAttributeTypes.find(x => x.id === a.attributeId) ?? a.attribute ?? { dataType: 'string' };
 }
 
 function renderNodeAttributesList(nodeId, attributes) {
   const container = document.getElementById('node-attributes-list');
   if (!container) return;
+  nodeAttrInlineInputs = {};
   if (attributes.length === 0) {
     container.innerHTML = '<p class="muted-text attr-empty">Nessun attributo</p>';
     return;
   }
+  const ordered = orderAttrsByHierarchy(attributes, a => a.attributeId, a => a.attribute?.parentId ?? null);
   container.innerHTML = `
     <table class="attr-table">
       <thead><tr><th>Attributo</th><th>Valore</th><th></th></tr></thead>
       <tbody>
-        ${attributes.map(a => {
-          const displayValue = a.attribute?.dataType === 'auen_node'
-            ? esc(auenNodes.find(n => n.id === Number(a.value))?.code ?? a.value)
-            : esc(a.value);
-          return `
+        ${ordered.map(({ item: a, isChild }) => `
           <tr>
-            <td>${esc(a.attribute?.code ?? `#${a.attributeId}`)}</td>
-            <td id="aval-${a.attributeId}"
-                data-raw="${esc(a.value)}"
-                data-dtype="${esc(a.attribute?.dataType ?? '')}">
-              <code>${displayValue}</code>
-            </td>
+            <td${isChild ? ' class="attr-child-label"' : ''}>${esc(a.attribute?.code ?? `#${a.attributeId}`)}</td>
+            <td id="aval-${a.attributeId}" data-raw="${esc(a.value)}">${khAttrDisplay(_nodeAttrType(a), a.value)}</td>
             <td class="actions">
               <button type="button" id="aedit-${a.attributeId}" title="Modifica"
                 onclick="editNodeAttr(${nodeId}, ${a.attributeId})">&#x270F;&#xFE0F;</button>
@@ -302,44 +398,26 @@ function renderNodeAttributesList(nodeId, attributes) {
               <button type="button" title="Rimuovi"
                 onclick="removeNodeAttribute(${nodeId}, ${a.attributeId})">&#x1F5D1;&#xFE0F;</button>
             </td>
-          </tr>`;
-        }).join('')}
+          </tr>`).join('')}
       </tbody>
     </table>`;
 }
 
 function editNodeAttr(nodeId, attrId) {
   const valCell = document.getElementById(`aval-${attrId}`);
-  const rawValue = valCell.dataset.raw;
-  const dataType = valCell.dataset.dtype;
-
-  if (dataType === 'auen_node') {
-    const opts = _buildParentOptions(auenNodes.filter(n => n.id !== nodeId), null, 0).join('');
-    valCell.innerHTML =
-      `<select id="aval-input-${attrId}" class="attr-inline-input">` +
-      `<option value="">— seleziona —</option>${opts}</select>`;
-    document.getElementById(`aval-input-${attrId}`).value = rawValue;
-  } else if (dataType === 'select') {
-    const at = auenAttributeTypes.find(x => String(x.id) === String(attrId));
-    let optsHtml = '';
-    try {
-      const opts = JSON.parse(at?.options ?? '[]');
-      optsHtml = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
-    } catch { /* skip */ }
-    valCell.innerHTML =
-      `<select id="aval-input-${attrId}" class="attr-inline-input">${optsHtml}</select>`;
-    document.getElementById(`aval-input-${attrId}`).value = rawValue;
-  } else {
-    valCell.innerHTML =
-      `<input id="aval-input-${attrId}" class="attr-inline-input" value="${esc(rawValue)}" />`;
-  }
-
+  const node = auenNodes.find(n => n.id === nodeId);
+  const a = (node?.attributes || []).find(x => x.attributeId === attrId) ?? { attributeId: attrId };
+  nodeAttrInlineInputs[attrId] = khAttrInput(valCell, _nodeAttrType(a), {
+    value: valCell.dataset.raw,
+    inline: true,
+    pickerOpts: _attrNodePickerOpts(nodeId, null),
+  });
   document.getElementById(`aedit-${attrId}`).classList.add('hidden');
   document.getElementById(`asave-${attrId}`).classList.remove('hidden');
 }
 
 async function saveNodeAttr(nodeId, attrId) {
-  const value = document.getElementById(`aval-input-${attrId}`)?.value ?? '';
+  const value = nodeAttrInlineInputs[attrId]?.getValue() ?? '';
   if (!value) { showToast('Inserisci un valore', true); return; }
   try {
     const res = await fetch(`/api/auen/nodes/${nodeId}/attributes/${attrId}`, {
@@ -350,7 +428,7 @@ async function saveNodeAttr(nodeId, attrId) {
     if (res.ok) {
       await refreshNodeAttributes(nodeId);
     } else {
-      showToast('Errore salvataggio attributo', true);
+      showToast(await apiErrorMessage(res, 'Errore salvataggio attributo'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -361,13 +439,7 @@ async function addNodeAttribute() {
   const form = document.getElementById('node-form');
   const nodeId = form.recordId.value;
   const attributeId = document.getElementById('attr-type-select').value;
-  const nodeSelect = document.getElementById('attr-node-select');
-  const attrSelect = document.getElementById('attr-select-input');
-  const isNodeType   = !nodeSelect.classList.contains('hidden');
-  const isSelectType = attrSelect && !attrSelect.classList.contains('hidden');
-  const value = isNodeType   ? nodeSelect.value
-              : isSelectType ? attrSelect.value
-              : document.getElementById('attr-value-input').value;
+  const value = attrValueInput?.getValue() ?? '';
   if (!attributeId) { showToast('Seleziona un attributo', true); return; }
   if (!value) { showToast('Inserisci un valore', true); return; }
   try {
@@ -378,14 +450,10 @@ async function addNodeAttribute() {
     });
     if (res.ok) {
       document.getElementById('attr-type-select').value = '';
-      document.getElementById('attr-value-input').value = '';
-      document.getElementById('attr-value-input').classList.remove('hidden');
-      nodeSelect.classList.add('hidden');
-      nodeSelect.value = '';
-      if (attrSelect) { attrSelect.classList.add('hidden'); attrSelect.value = ''; }
+      onAttrTypeChange();
       await refreshNodeAttributes(Number(nodeId));
     } else {
-      showToast('Errore aggiunta attributo', true);
+      showToast(await apiErrorMessage(res, 'Errore aggiunta attributo'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -393,13 +461,18 @@ async function addNodeAttribute() {
 }
 
 async function removeNodeAttribute(nodeId, attributeId) {
-  if (!confirm('Rimuovere questo attributo?')) return;
+  const node = auenNodes.find(n => n.id === nodeId);
+  const children = (node?.attributes || []).filter(a => a.attribute?.parentId === attributeId);
+  const msg = '<p>Rimuovere questo attributo?</p>' + (children.length > 0
+    ? `<p>Verranno cancellati anche i valori degli attributi figli: ${esc(children.map(a => a.attribute?.code ?? `#${a.attributeId}`).join(', '))}</p>`
+    : '');
+  if (!await khConfirm(msg, { title: 'Rimuovi attributo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true, html: true })) return;
   try {
     const res = await fetch(`/api/auen/nodes/${nodeId}/attributes/${attributeId}`, { method: 'DELETE' });
     if (res.ok) {
       await refreshNodeAttributes(nodeId);
     } else {
-      showToast('Errore rimozione attributo', true);
+      showToast(await apiErrorMessage(res, 'Errore rimozione attributo'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -413,245 +486,256 @@ async function refreshNodeAttributes(nodeId) {
     renderNodeAttributesList(nodeId, attributes);
     const node = auenNodes.find(n => n.id === nodeId);
     if (node) node.attributes = attributes;
+    const attrTypeSel = document.getElementById('attr-type-select');
+    const selected = attrTypeSel.value;
+    populateAttrTypeSelect(attributes);
+    attrTypeSel.value = [...attrTypeSel.options].some(o => o.value === selected) ? selected : '';
+    if (attrTypeSel.value !== selected) onAttrTypeChange();
   } catch {
     showToast('Errore aggiornamento attributi', true);
   }
 }
 
-function _iotDeviceName(comp) {
-  if (!comp) return '?';
-  // Prefer nested device (included by the mapper), fall back to devicesList lookup
-  if (comp.device?.deviceName) return comp.device.deviceName;
-  const dev = devicesList.find(d => d.id === comp.deviceId);
-  return dev?.deviceName ?? String(comp.deviceId ?? '?');
-}
-
-function _iotCompLabel(comp) {
-  return `${comp.componentName ?? `#${comp.id}`} (${_iotDeviceName(comp)})`;
-}
-
-async function _ensureComponentsLoaded() {
-  if (componentsList.length > 0) return;
-  // Devices must be loaded first
-  if (devicesList.length === 0) {
-    try {
-      const res = await fetch('/api/iot/devices');
-      devicesList = res.ok ? await res.json() : [];
-    } catch { devicesList = []; }
+async function _loadNodeComponentTab(nodeId) {
+  const select = document.getElementById('node-component-select');
+  const errorEl = document.getElementById('node-component-error');
+  errorEl.classList.add('hidden');
+  errorEl.textContent = '';
+  select.innerHTML = '<option value="">Caricamento…</option>';
+  select.disabled = true;
+  try {
+    const res = await fetch('/api/iot/components');
+    if (!res.ok) throw new Error();
+    ncComponents = await res.json();
+  } catch {
+    showToast('Errore caricamento componenti', true);
   }
-  await fetchComponents();
+  _renderNodeComponentTab(nodeId);
 }
 
-async function _populateIotComponentSearch(form, node) {
-  const section = document.getElementById('node-iot-component-section');
-  const searchInput = document.getElementById('node-iot-component-search');
-  const hiddenInput = document.getElementById('node-iot-component-id');
-  if (!section || !searchInput || !hiddenInput) return;
+function _renderNodeComponentTab(nodeId, selectedValue) {
+  const node = auenNodes.find(n => n.id === nodeId);
+  const currentId = node?.iotComponentId ?? null;
+  const current = currentId != null ? ncComponents.find(c => c.id === currentId) : null;
+  document.getElementById('node-component-current').textContent =
+    currentId == null ? '—' : current ? _ncCompLabel(current) : `#${currentId}`;
+  const selected = selectedValue ?? (currentId != null ? String(currentId) : '');
+  const sortedComps = [...ncComponents].sort((a, b) => _ncCompLabel(a).localeCompare(_ncCompLabel(b)));
+  const select = document.getElementById('node-component-select');
+  select.innerHTML = '<option value="">— nessuno —</option>' + sortedComps.map(c =>
+    `<option value="${c.id}"${String(c.id) === selected ? ' selected' : ''}>${esc(_ncOptionLabel(c, nodeId))}</option>`
+  ).join('');
+  select.disabled = false;
+}
 
-  const category = node?.type?.category ?? '';
-  const isLogical = node?.isLogical ?? false;
-  const show = !isLogical && (category.startsWith('in_') || category.startsWith('out_') || category.startsWith('proxy_'));
-  section.classList.toggle('hidden', !show);
-
-  if (show) await _ensureComponentsLoaded();
-
-  if (node?.iotComponentId) {
-    const comp = componentsList.find(c => c.id === node.iotComponentId);
-    searchInput.value = comp ? _iotCompLabel(comp) : `#${node.iotComponentId}`;
-    hiddenInput.value = String(node.iotComponentId);
-  } else {
-    searchInput.value = '';
-    hiddenInput.value = '';
+async function saveNodeComponentFromModal() {
+  const nodeId = Number(document.getElementById('node-form').recordId.value);
+  if (!nodeId) return;
+  const value = document.getElementById('node-component-select').value;
+  const errorEl = document.getElementById('node-component-error');
+  const node = auenNodes.find(n => n.id === nodeId);
+  const label = node?.code ?? `#${nodeId}`;
+  try {
+    const res = await fetch(`/api/auen/nodes/${nodeId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ iotComponentId: value ? Number(value) : null }),
+    });
+    if (res.ok) {
+      errorEl.classList.add('hidden');
+      errorEl.textContent = '';
+      showToast(value ? `Nodo ${label} collegato` : `Nodo ${label} scollegato`);
+      const updated = await res.json().catch(() => null);
+      const idx = auenNodes.findIndex(n => n.id === nodeId);
+      if (updated && idx !== -1) auenNodes[idx] = { ...auenNodes[idx], ...updated };
+      renderAuenNodes();
+      await _loadNodeComponentTab(nodeId);
+    } else {
+      const msg = await apiErrorMessage(res, 'Errore durante il salvataggio');
+      errorEl.textContent = msg;
+      errorEl.classList.remove('hidden');
+      showToast(msg, true);
+      _renderNodeComponentTab(nodeId, value);
+    }
+  } catch {
+    showToast('Errore di rete', true);
   }
-  document.getElementById('node-iot-component-dropdown')?.classList.add('hidden');
 }
 
-function _renderIotDropdown(items) {
-  const dropdown = document.getElementById('node-iot-component-dropdown');
-  if (!dropdown) return;
-  if (items.length === 0) {
-    dropdown.innerHTML = '<li class="iot-search-empty">Nessun risultato</li>';
-    dropdown.classList.remove('hidden');
-    return;
-  }
-  dropdown.innerHTML = items.map(c => {
-    const label = _iotCompLabel(c);
-    return `<li class="iot-search-item" onmousedown="selectIotComponent(${c.id}, '${esc(label)}')">
-      <span class="iot-item-name">${esc(c.componentName ?? `#${c.id}`)}</span>
-      <span class="iot-item-device">${esc(_iotDeviceName(c))}</span>
-    </li>`;
-  }).join('') + '<li class="iot-search-clear" onmousedown="clearIotComponent()">— Nessuno —</li>';
-  dropdown.classList.remove('hidden');
+function _syncIsLogicalRow() {
+  const typeId = Number(document.getElementById('node-type-select').value);
+  const nt = auenNodeTypes.find(t => t.id === typeId);
+  const isLogicalRow = document.getElementById('node-is-logical')?.closest('.form-row');
+  if (isLogicalRow) isLogicalRow.style.display = nt?.category === 'fake' ? 'none' : '';
 }
 
-function onIotComponentSearch() {
-  const query = (document.getElementById('node-iot-component-search')?.value ?? '').toLowerCase();
-  const hiddenInput = document.getElementById('node-iot-component-id');
-  if (hiddenInput) hiddenInput.value = '';
-
-  const filtered = componentsList.filter(c =>
-    !query ||
-    (c.componentName ?? '').toLowerCase().includes(query) ||
-    _iotDeviceName(c).toLowerCase().includes(query) ||
-    String(c.id).includes(query)
-  ).slice(0, 15);
-
-  _renderIotDropdown(filtered);
+function onNodeIsLogicalChange() {
+  nodeIsLogicalTouched = true;
 }
 
-function onIotComponentSearchFocus() {
-  // Show all components on focus (even before user types)
-  const filtered = componentsList.slice(0, 15);
-  _renderIotDropdown(filtered);
-}
-
-function selectIotComponent(id, label) {
-  const searchInput = document.getElementById('node-iot-component-search');
-  const hiddenInput = document.getElementById('node-iot-component-id');
-  if (searchInput) searchInput.value = label;
-  if (hiddenInput) hiddenInput.value = String(id);
-  document.getElementById('node-iot-component-dropdown')?.classList.add('hidden');
-}
-
-function clearIotComponent() {
-  const searchInput = document.getElementById('node-iot-component-search');
-  const hiddenInput = document.getElementById('node-iot-component-id');
-  if (searchInput) searchInput.value = '';
-  if (hiddenInput) hiddenInput.value = '';
-  document.getElementById('node-iot-component-dropdown')?.classList.add('hidden');
+// In creation, mirror relays default to logical unless the user has set the checkbox by hand.
+function _applyIsLogicalDefault() {
+  const chk = document.getElementById('node-is-logical');
+  if (!chk || nodeIsLogicalTouched) return;
+  const typeId = Number(document.getElementById('node-type-select').value);
+  chk.checked = auenNodeTypes.find(t => t.id === typeId)?.category === 'proxy_mirror';
 }
 
 async function onNodeTypeSelectChange() {
+  _syncIsLogicalRow();
+  if (nodeModalMode !== 'create') return;
+  _applyIsLogicalDefault();
+  _syncNodeCreateInfo();
+  _resetNodeCreateAttrs();
+  _setNodeWizardStep(1);
   const typeId = Number(document.getElementById('node-type-select').value);
-  const nt = auenNodeTypes.find(t => t.id === typeId);
-  const cat = nt?.category ?? '';
-  const isFake = cat === 'fake';
-
-  const isLogicalChk = document.getElementById('node-is-logical');
-  const isLogicalRow = isLogicalChk?.closest('.form-row');
-  if (isLogicalRow) isLogicalRow.style.display = isFake ? 'none' : '';
-
-  const isLogical = isFake ? true : (isLogicalChk?.checked ?? false);
-  const iotSection = document.getElementById('node-iot-component-section');
-  if (iotSection) {
-    const show = !isLogical && (cat.startsWith('in_') || cat.startsWith('out_') || cat.startsWith('proxy_'));
-    iotSection.classList.toggle('hidden', !show);
-    if (!show) {
-      document.getElementById('node-iot-component-search').value = '';
-      document.getElementById('node-iot-component-id').value = '';
-    }
-  }
-
-  const isNewNode = !document.getElementById('node-form').recordId.value;
-  if (isNewNode) {
-    await _loadNodeTypeAttrsForCreate(typeId || null, cat);
-  }
+  if (await _ensureNodeCreateAttrs(typeId)) _setNodeWizardStep(1);
 }
 
-async function _loadNodeTypeAttrsForCreate(typeId, category) {
-  const section = document.getElementById('node-create-attrs-section');
+function _syncNodeCreateInfo() {
+  const infoEl = document.getElementById('node-create-info');
+  const typeId = Number(document.getElementById('node-type-select').value);
+  const category = auenNodeTypes.find(t => t.id === typeId)?.category;
+  const show = nodeModalMode === 'create' && category === 'out_thermostat';
+  infoEl.classList.toggle('hidden', !show);
+  infoEl.innerHTML = show
+    ? `<p class="muted-text" style="margin:0;font-size:12px">
+        &#x2139;&#xFE0F; Verranno creati automaticamente 2 nodi child: <strong>Setpoint</strong>, <strong>Sensore temperatura</strong>.
+      </p>`
+    : '';
+}
+
+// Renders the required attribute inputs and returns how many there are (null on error or if superseded by req).
+async function _loadNodeTypeAttrsForCreate(typeId, req) {
   const listEl = document.getElementById('node-create-attrs-list');
-
-  if (!typeId) {
-    section.classList.add('hidden');
-    listEl.innerHTML = '';
-    return;
-  }
-
   try {
     const res = await fetch(`/api/auen/node-types/${typeId}/attributes`);
+    if (!res.ok) throw new Error();
     const attrs = await res.json();
+    if (req !== _nodeCreateAttrsReq) return null;
 
     const required = attrs.filter(a => a.isRequired);
-    const optional = attrs.filter(a => !a.isRequired);
+    const requiredIds = new Set(required.map(a => a.attributeId));
+    const fillable = required.filter(a => a.attribute?.parentId == null || requiredIds.has(a.attribute.parentId));
 
-    let html = '';
-
-    if (category === 'out_thermostat') {
-      html += `<p class="muted-text" style="margin:0 0 10px;font-size:12px">
-        &#x2139;&#xFE0F; Verranno creati automaticamente 2 nodi child: <strong>Setpoint</strong>, <strong>Sensore temperatura</strong>.
-      </p>`;
-    }
-
-    if (required.length === 0 && optional.length === 0) {
-      html += '<p class="muted-text attr-empty">Nessun attributo previsto per questo tipo</p>';
-    } else {
-      required.forEach(a => { html += _attrInputRow(a, true); });
-      optional.forEach(a => { html += _attrInputRow(a, false); });
-    }
-
-    listEl.innerHTML = html;
-    section.classList.remove('hidden');
+    const ordered = orderAttrsByHierarchy(fillable, a => a.attributeId, a => a.attribute?.parentId ?? null);
+    listEl.innerHTML = ordered.length === 0
+      ? '<p class="muted-text attr-empty">Nessun attributo obbligatorio per questo tipo</p>'
+      : ordered.map(({ item: a }) => _attrInputRow(a, true)).join('');
+    nodeCreateAttrInputs = ordered.map(({ item: a }) => ({
+      attributeId: a.attributeId,
+      parentId: a.attribute?.parentId ?? null,
+      required: true,
+      disabled: false,
+      row: document.getElementById(`node-create-attr-${a.attributeId}`),
+      input: khAttrInput(document.querySelector(`#node-create-attr-${a.attributeId} .attr-create-input`), _nodeAttrType(a), {
+        onChange: _syncCreateChildAttrs,
+        pickerOpts: _attrNodePickerOpts(null, null),
+      }),
+    }));
+    _syncCreateChildAttrs();
+    return fillable.length;
   } catch {
-    section.classList.add('hidden');
+    if (req !== _nodeCreateAttrsReq) return null;
     listEl.innerHTML = '';
+    showToast('Errore caricamento attributi del tipo', true);
+    return null;
   }
 }
 
 function _attrInputRow(a, isRequired) {
   const code = esc(a.attribute?.code ?? `#${a.attributeId}`);
-  const dataType = a.attribute?.dataType ?? 'string';
+  const parentId = a.attribute?.parentId ?? null;
   const reqMark = isRequired ? '<span class="required">*</span>' : '';
-  const inputId = `node-create-attr-${a.attributeId}`;
-  let input;
-  if (dataType === 'boolean') {
-    input = `<select id="${inputId}" data-attr-id="${a.attributeId}" data-required="${isRequired}">
-      <option value="">— seleziona —</option>
-      <option value="1">ON (1)</option>
-      <option value="0">OFF (0)</option>
-    </select>`;
-  } else if (dataType === 'number') {
-    input = `<input id="${inputId}" type="number" step="any" placeholder="0" data-attr-id="${a.attributeId}" data-required="${isRequired}" />`;
-  } else if (dataType === 'auen_node') {
-    const opts = _buildParentOptions(auenNodes, null, 0).join('');
-    input = `<select id="${inputId}" data-attr-id="${a.attributeId}" data-required="${isRequired}">
-      <option value="">— seleziona nodo —</option>${opts}</select>`;
-  } else if (dataType === 'select') {
-    const attrType = auenAttributeTypes.find(x => x.id === a.attributeId);
-    let optsHtml = '';
-    try {
-      const parsed = JSON.parse(attrType?.options ?? '[]');
-      optsHtml = parsed.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
-    } catch { /* empty */ }
-    input = `<select id="${inputId}" data-attr-id="${a.attributeId}" data-required="${isRequired}">
-      <option value="">— seleziona —</option>${optsHtml}</select>`;
-  } else {
-    input = `<input id="${inputId}" type="text" data-attr-id="${a.attributeId}" data-required="${isRequired}" />`;
+  const rowId = `node-create-attr-${a.attributeId}`;
+  if (parentId == null) {
+    return `<div class="form-row" id="${rowId}"><label>${code} ${reqMark}</label><div class="attr-create-input"></div></div>`;
   }
-  return `<div class="form-row"><label>${code} ${reqMark}</label>${input}</div>`;
+  const parentCode = auenAttributeTypes.find(x => x.id === parentId)?.code ?? `#${parentId}`;
+  return `<div class="form-row attr-create-child" id="${rowId}"><label>└ ${code} ${reqMark}</label><div class="attr-create-input"></div>
+    <span class="muted-text attr-child-note" style="font-size:11px">Richiede un valore per ${esc(parentCode)}</span></div>`;
 }
 
-function onIsLogicalChange() {
-  onNodeTypeSelectChange();
+// A child attribute is enabled only while its parent has a value; a boolean parent always has one ('1' or '0').
+function _syncCreateChildAttrs() {
+  nodeCreateAttrInputs.forEach(entry => {
+    if (entry.parentId == null) return;
+    const parent = nodeCreateAttrInputs.find(x => x.attributeId === entry.parentId);
+    const enabled = !!parent && !parent.disabled && parent.input.getValue() !== '';
+    if (entry.disabled !== !enabled) {
+      entry.disabled = !enabled;
+      if (!enabled) entry.input.setValue('');
+      entry.input.setDisabled(!enabled);
+    }
+    entry.row?.querySelector('.attr-child-note')?.classList.toggle('hidden', enabled);
+  });
+}
+
+let nodeSubmitting = false;
+
+function _setNodeSubmitting(busy) {
+  nodeSubmitting = busy;
+  document.getElementById('node-submit-btn').disabled = busy;
+  document.getElementById('node-apply-btn').disabled = busy;
 }
 
 async function handleNodeSubmit(e) {
   e.preventDefault();
-  const form = e.target;
+  if (nodeSubmitting) return;
+  if (nodeModalMode === 'create' && nodeWizardStep === 1 && (await nodeWizardNext()) !== 'submit') return;
+  if (nodeModalMode === 'edit' && nodeActiveTab !== 'main') return;
+  _setNodeSubmitting(true);
+  try {
+    await _submitNodeForm(e.target, false);
+  } finally {
+    _setNodeSubmitting(false);
+  }
+}
+
+async function applyNodeFromModal() {
+  if (nodeSubmitting || nodeModalMode !== 'edit' || nodeActiveTab !== 'main') return;
+  const form = document.getElementById('node-form');
+  if (!form.reportValidity()) return;
+  _setNodeSubmitting(true);
+  try {
+    await _submitNodeForm(form, true);
+  } finally {
+    _setNodeSubmitting(false);
+  }
+}
+
+async function _submitNodeForm(form, keepOpen) {
   const id = form.recordId.value;
-  const cloneFromId = cloningFromNodeId;
-  cloningFromNodeId = null;
+  const cloneFromId = nodeModalMode === 'clone' ? cloningFromNodeId : null;
   const parentIdVal = form.elements['parentId'].value;
-  const iotComponentIdVal = document.getElementById('node-iot-component-id')?.value;
   const isLogical = document.getElementById('node-is-logical')?.checked ?? false;
+  const typeId = Number(form.elements['typeId'].value);
   const dto = {
     code: form.elements['code'].value,
     description: form.elements['description'].value || null,
-    typeId: Number(form.elements['typeId'].value),
+    typeId,
     parentId: parentIdVal ? Number(parentIdVal) : null,
-    iotComponentId: iotComponentIdVal ? Number(iotComponentIdVal) : null,
     isLogical,
   };
 
+  if (id) {
+    const existing = auenNodes.find(n => n.id === Number(id));
+    const newCategory = auenNodeTypes.find(t => t.id === typeId)?.category;
+    const typeChanged = existing && existing.typeId !== typeId;
+    if (isLogical || (typeChanged && !NC_LINKABLE_CATEGORIES.includes(newCategory))) dto.iotComponentId = null;
+  } else {
+    dto.iotComponentId = null;
+  }
+
   if (!id && !cloneFromId) {
-    const attrInputs = document.querySelectorAll('#node-create-attrs-list [data-attr-id]');
+    _syncCreateChildAttrs();
+    const attrInputs = nodeCreateAttrInputs.filter(x => !x.disabled);
     const attributes = [];
-    for (const el of attrInputs) {
-      const val = el.value;
-      if (val !== '') attributes.push({ attributeId: Number(el.dataset.attrId), value: val });
+    for (const x of attrInputs) {
+      const val = x.input.getValue();
+      if (val !== '') attributes.push({ attributeId: x.attributeId, value: val });
     }
-    const requiredInputs = [...attrInputs].filter(el => el.dataset.required === 'true');
-    const missingRequired = requiredInputs.filter(el => el.value === '');
+    const missingRequired = attrInputs.filter(x => x.required && x.input.getValue() === '');
     if (missingRequired.length > 0) {
       showToast('Compila tutti gli attributi obbligatori', true);
       return;
@@ -676,13 +760,30 @@ async function handleNodeSubmit(e) {
       body: JSON.stringify(dto),
     });
     if (res.ok) {
+      const saved = await res.json().catch(() => null);
       showToast(cloneFromId != null ? 'Nodo clonato' : (id ? 'Nodo aggiornato' : 'Nodo creato'));
+      if (id && keepOpen) {
+        await fetchAuenNodes();
+        renderTopology();
+        renderUserTopology();
+        const node = auenNodes.find(n => n.id === Number(id));
+        if (node) {
+          document.getElementById('node-modal-title').textContent = `Modifica — ${node.code ?? `#${node.id}`}`;
+          _fillNodeEditTabs(node);
+        }
+        return;
+      }
       closeModal('node-modal');
       await fetchAuenNodes();
       renderTopology();
       renderUserTopology();
+      if (!id && cloneFromId == null && saved?.id != null
+        && await khConfirm('Nodo creato. Aprire la modifica per attributi opzionali, tag e componente?',
+          { title: 'Nodo creato', okLabel: 'Apri modifica', cancelLabel: 'Chiudi' })) {
+        await openNodeModal(saved.id);
+      }
     } else {
-      showToast('Errore durante il salvataggio', true);
+      showToast(await apiErrorMessage(res, 'Errore durante il salvataggio'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -690,7 +791,9 @@ async function handleNodeSubmit(e) {
 }
 
 async function deleteNode(id) {
-  if (!confirm('Eliminare questo nodo?')) return;
+  const node = auenNodes.find(n => n.id === id);
+  if (!await khConfirm(`Eliminare il nodo "${node?.code ?? '#' + id}" e tutti i suoi figli?`,
+    { title: 'Elimina nodo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/nodes/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Nodo eliminato' : 'Errore eliminazione', !res.ok);
@@ -704,7 +807,8 @@ async function deleteNodeFromModal() {
   const id = Number(document.getElementById('node-form').recordId.value);
   if (!id) return;
   const node = auenNodes.find(n => n.id === id);
-  if (!confirm(`Eliminare il nodo "${node?.code ?? '#' + id}" e tutti i suoi figli?`)) return;
+  if (!await khConfirm(`Eliminare il nodo "${node?.code ?? '#' + id}" e tutti i suoi figli?`,
+    { title: 'Elimina nodo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/nodes/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Nodo eliminato' : 'Errore eliminazione', !res.ok);
@@ -724,13 +828,15 @@ async function cloneAuenNode(id) {
 
   await openNodeModal(null);
   cloningFromNodeId = id;
+  _setNodeModalMode('clone');
 
   const form = document.getElementById('node-form');
   form.elements['code'].value = node.code ?? '';
   form.elements['description'].value = node.description ?? '';
   form.elements['typeId'].value = String(node.typeId);
-  form.elements['parentId'].value = node.parentId != null ? String(node.parentId) : '';
-  document.getElementById('node-modal-title').textContent = `Clone di ${esc(node.code ?? `#${node.id}`)}`;
+  nodeParentPicker.setValue(node.parentId);
+  _syncIsLogicalRow();
+  document.getElementById('node-modal-title').textContent = `Clone di ${node.code ?? `#${node.id}`}`;
 }
 
 // --- Set Value Modal (KL-39) ---

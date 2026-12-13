@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DeviceComponentDto } from 'src/iot/dto/device-component.dto';
 import { DeviceComponentRepository } from './device-component.repository';
 import { DeviceComponentMapper } from './device-component.mapper';
@@ -41,6 +41,14 @@ export class DeviceComponentBusiness {
     return entity ? DeviceComponentMapper.toDto(entity) : null;
   }
 
+  async findByIdOnDevice(deviceId: number, id: number): Promise<DeviceComponentDto> {
+    const entity = await this.repository.findById(id);
+    if (!entity || entity.deviceId !== deviceId) {
+      throw new NotFoundException(`DeviceComponent ${id} not found on device ${deviceId}`);
+    }
+    return DeviceComponentMapper.toDto(entity);
+  }
+
   async findByIdWithNextValue(id: number): Promise<ProcessorComponentView | null> {
     const entity = await this.repository.findById(id);
     if (!entity) return null;
@@ -51,7 +59,8 @@ export class DeviceComponentBusiness {
     };
   }
 
-  async update(id: number, dto: DeviceComponentDto): Promise<DeviceComponentDto> {
+  async update(deviceId: number, id: number, dto: DeviceComponentDto): Promise<DeviceComponentDto> {
+    await this.findByIdOnDevice(deviceId, id);
     const entity = await this.repository.update(id, DeviceComponentMapper.toUpdateInput(dto));
     return DeviceComponentMapper.toDto(entity);
   }
@@ -61,7 +70,13 @@ export class DeviceComponentBusiness {
     return DeviceComponentMapper.toDto(entity);
   }
 
+  async setNextValueOnDevice(deviceId: number, id: number, value: string | null): Promise<DeviceComponentDto> {
+    await this.findByIdOnDevice(deviceId, id);
+    return this.setNextValue(id, value);
+  }
+
   async delete(id: number): Promise<void> {
+    if (!(await this.repository.findById(id))) throw new NotFoundException(`DeviceComponent ${id} not found`);
     await this.telemetryLogRepository.deleteByComponentId(id);
     await this.repository.delete(id);
   }

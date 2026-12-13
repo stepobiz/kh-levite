@@ -7,6 +7,13 @@ Autore: Catello Stefano Cavallaro. Licenza: MIT.
 GitHub: https://github.com/stepobiz/kh-levite
 Docker Hub: stepobiz/kh-levite
 
+## Workflow agenti — leggere a inizio sessione
+
+1. Leggi `docs/private/stato.md` (stato del progetto, lavori aperti) e, se serve, `docs/private/diary.md` (decisioni) e `docs/private/ambienti.md` (ambienti). Sono file locali non versionati.
+2. La sessione principale fa da orchestratore e delega agli agenti in `.claude/agents/`: `backend` (src/), `frontend` (public/), `tester` (verifica in locale), `devops` (deploy sugli ambienti esterni documentati, se presenti).
+3. Solo l'orchestratore committa, pusha e rilascia, e solo dopo esito positivo del `tester`.
+4. A fine attività l'orchestratore aggiorna `docs/private/stato.md` e `docs/private/diary.md`.
+
 ## Documentazione completa
 
 Tutta la documentazione è in `docs/`. Leggila prima di rispondere a domande architetturali.
@@ -25,7 +32,7 @@ Tutta la documentazione è in `docs/`. Leggila prima di rispondere a domande arc
 - NestJS + TypeScript
 - Prisma ORM + SQLite (`prisma/schema.prisma`)
 - WebSocket (realtime)
-- Swagger su `/api`
+- Swagger su `/api-docs`
 - Docker — immagine `stepobiz/kh-levite`
 
 ## Regole architetturali — CRITICHE
@@ -97,6 +104,8 @@ npm install
 npx prisma db push
 npm run start:dev
 ```
+
+Porta di default 3000; per cambiarla: `PORT=<porta> npm run start:dev`.
 
 ## Convenzioni di codice
 

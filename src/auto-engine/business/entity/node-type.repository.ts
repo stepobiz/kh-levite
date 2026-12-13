@@ -22,8 +22,15 @@ export class NodeTypeRepository {
     return this.prisma.auenNodeType.update({ where: { id }, data });
   }
 
-  delete(id: number) {
-    return this.prisma.auenNodeType.delete({ where: { id } });
+  countNodes(id: number) {
+    return this.prisma.auenNode.count({ where: { typeId: id } });
+  }
+
+  deleteWithAttributes(id: number) {
+    return this.prisma.$transaction([
+      this.prisma.auenNodeTypeAttribute.deleteMany({ where: { nodeTypeId: id } }),
+      this.prisma.auenNodeType.delete({ where: { id } }),
+    ]);
   }
 
   findAttributes(nodeTypeId: number) {
@@ -43,9 +50,19 @@ export class NodeTypeRepository {
     });
   }
 
-  deleteAttribute(nodeTypeId: number, attributeId: number) {
-    return this.prisma.auenNodeTypeAttribute.delete({
+  findAttribute(nodeTypeId: number, attributeId: number) {
+    return this.prisma.auenNodeTypeAttribute.findUnique({
       where: { nodeTypeId_attributeId: { nodeTypeId, attributeId } },
+    });
+  }
+
+  findAttributeTypeById(id: number) {
+    return this.prisma.auenAttributeType.findUnique({ where: { id }, include: { children: { select: { id: true } } } });
+  }
+
+  deleteAttributes(nodeTypeId: number, attributeIds: number[]) {
+    return this.prisma.auenNodeTypeAttribute.deleteMany({
+      where: { nodeTypeId, attributeId: { in: attributeIds } },
     });
   }
 }

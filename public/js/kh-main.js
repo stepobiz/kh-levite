@@ -9,7 +9,7 @@ async function ensureAuenLoaded() {
 
 // --- Section navigation ---
 function activateSection(sectionId) {
-  const valid = ['dashboard', 'devices', 'telemetrie', 'auen-node-types', 'auen-nodes', 'auen-tags', 'auen-attribute-types', 'topology', 'cfg', 'cfg-values', 'user-topology', 'user-devices'];
+  const valid = ['dashboard', 'devices', 'telemetrie', 'auen-node-types', 'auen-nodes', 'auen-node-components', 'auen-tags', 'auen-attribute-types', 'topology', 'cfg', 'cfg-values', 'user-topology', 'user-devices'];
   const id = valid.includes(sectionId) ? sectionId : 'dashboard';
   document.querySelectorAll('.nav-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.section === id);
@@ -19,6 +19,9 @@ function activateSection(sectionId) {
   });
   if (['auen-node-types', 'auen-nodes', 'auen-tags', 'auen-attribute-types'].includes(id)) {
     ensureAuenLoaded();
+  }
+  if (id === 'auen-node-components') {
+    fetchNodeComponentsData();
   }
   if (id === 'topology') {
     ensureAuenLoaded().then(() => {
@@ -50,6 +53,17 @@ function activateSection(sectionId) {
   if (id === 'dashboard') {
     renderDashboardFeeds();
     initDashboard();
+  }
+}
+
+async function fetchAppVersion() {
+  try {
+    const res = await fetch('/api/info');
+    if (!res.ok) return;
+    const info = await res.json();
+    if (!info || !info.version) return;
+    document.getElementById('app-version').textContent = 'v' + info.version;
+  } catch {
   }
 }
 
@@ -93,4 +107,5 @@ document.addEventListener('DOMContentLoaded', () => {
   fetchDevices();
   fetchLogs();
   initRealtime();
+  fetchAppVersion();
 });

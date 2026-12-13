@@ -50,10 +50,19 @@ Table auen_node {
 }
 
 Table auen_attribute_type {
-  id          integer   [pk, increment]
-  code        varchar   [unique, not null]
-  description text
-  data_type   varchar   [note: "string | number | boolean | auen_node"]
+  id                  integer   [pk, increment]
+  code                varchar   [unique, not null]
+  description         text
+  data_type           varchar   [note: "string | number | boolean | auen_node | select"]
+  options             text      [note: "JSON [{value, label}] — solo per data_type = select"]
+  parent_attribute_id integer   [null, ref: > auen_attribute_type.id, note: "Attributo padre. Gerarchia a un solo livello"]
+}
+
+Table auen_node_type_attribute {
+  node_type_id  integer   [not null, ref: > auen_node_type.id]
+  attribute_id  integer   [not null, ref: > auen_attribute_type.id]
+  is_required   boolean   [default: false]
+  indexes { (node_type_id, attribute_id) [pk] }
 }
 
 Table auen_node_attribute {
@@ -97,10 +106,17 @@ Table auen_node_tag {
 - Il backend normalizza gli order dei siblings come `0, 1, 2...` dopo ogni modifica
 - La topologia e la lista nodi ordinano i child per `order ASC`
 
+**auen_node.iot_component_id**
+
+- Nessuna FK a livello di database: l'integrità è garantita dal business
+- Cancellando un component IoT (`DELETE /api/iot/devices/:deviceId/components/:id`) o un device (`DELETE /api/iot/devices/:id`, per tutti i suoi component) i nodi che lo referenziano **non** vengono cancellati: `iot_component_id` viene messo a `null`
+- Meccanismo: IoT non dipende da AutoEngine, quindi `DeviceDeletionProcessBusiness` (IoT) espone un hook di cancellazione component; `IotComponentUnlinkProcessBusiness` (AutoEngine) lo registra all'avvio e azzera `iot_component_id` tramite `NodeBusiness`. L'hook gira prima della delete: se fallisce la delete non avviene, quindi nessun nodo resta a puntare a un component inesistente
+
 **auen_node.is_logical**
 
 - Se `true`: nodo senza corrispondenza hardware, bordo tratteggiato blu in topologia
 - Per `fake`: sempre `true`, immutabile — non viene mostrata la checkbox in UI
+- Per `proxy_mirror` (Relè copiante): default `true` in creazione se `is_logical` è omesso e non è indicato un componente IoT; un valore esplicito viene rispettato
 
 ## Attributi standard per category
 
@@ -108,8 +124,22 @@ Table auen_node_tag {
 | --- | --- | --- | --- | --- |
 | `setpoint_url` | `node_manual_value_by_url` | string | **Sì** | URL che risponde con `{ "value": "..." }` |
 | `source_node_id` | `proxy_mirror`, `proxy_inverter` | auen_node | **Sì** | ID del nodo sorgente |
-| `delay_from_child` | `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverter` | number | No | Secondi di attesa su entrambe le transizioni ON e OFF |
+| `delay_from_child` | `out_logic_or`, `out_logic_and`, `proxy_mirror`, `proxy_inverter` | number | No | Secondi di attesa prima che `actual` segua `desired` (vedi [logic-engine.md](logic-engine.md#gestione-del-delay--delay_from_child)) |
+| `delay_from_child_direction` | come `delay_from_child` | select | No | Figlio di `delay_from_child`. `both` (default) / `on` (solo verso `'1'`) / `off` (solo verso `'0'`). Per valori non booleani vale sempre `both` |
+| `evaluate_on_desired` | `proxy_mirror`, `proxy_inverter`, `out_logic_or`, `out_logic_and` | boolean | No | Default false. Se `true` il nodo calcola il proprio desired dal `desired_value` del sorgente/dei figli invece che dall'`actual_value`. Indipendente da `delay_from_child` (vedi [strategy-catalog.md](strategy-catalog.md#valore-letto-dai-relè--evaluate_on_desired)) |
 | `hysteresis` | `out_thermostat` | number | No | Soglia differenziale in gradi, default `0.5` |
+
+## Gerarchia degli attributi
+
+`auen_attribute_type.parent_attribute_id` permette di definire attributi **figli** di un altro attributo (es. `delay_from_child_direction` è figlio di `delay_from_child`). Regole, applicate dai Business entity del modulo:
+
+- **Un solo livello:** un attributo figlio non può avere figli; un attributo che ha figli non può diventare figlio; un attributo non può essere padre di sé stesso; il padre deve esistere.
+- **Cambio padre di un attributo esistente:** rifiutato se l'attributo è già associato a tipi nodo che non hanno il nuovo padre o è valorizzato su nodi che non hanno il nuovo padre.
+- **Cancellazione:** un attributo con figli non può essere cancellato — prima vanno cancellati o sganciati (`parentId = null`) i figli.
+- **Associazione al tipo nodo:** un figlio si associa a un tipo nodo solo se il padre è già associato. Rimuovendo l'associazione del padre vengono rimosse anche quelle dei figli per lo stesso tipo nodo.
+- **Valori sul nodo:** un figlio può essere valorizzato solo se sul nodo è valorizzato anche il padre (nella stessa richiesta o già presente). Cancellando il valore del padre vengono cancellati anche i valori dei figli.
+- **Obbligatorietà:** un figlio `is_required` è richiesto solo se il padre è valorizzato sul nodo.
+- **Seed:** gli attribute type di sistema dichiarano il padre con `parentCode` (risolto in `parentId` nell'upsert, i padri sono elencati prima dei figli).
 
 ## Regole sui figli
 
@@ -124,5 +154,6 @@ Table auen_node_tag {
 | `auen_node` | `iot_component_id` | Lookup per SyncEngine |
 | `auen_node_attribute` | `(node_id, attribute_id)` PK | Lookup attributi |
 | `auen_attribute_type` | `code` unique | Lookup per codice |
+| `auen_attribute_type` | `parent_attribute_id` | Lookup figli di un attributo |
 | `auen_node_tag` | `(node_id, tag_id)` PK | Lookup tag |
 | `auen_tag` | `name` unique | Lookup per nome |

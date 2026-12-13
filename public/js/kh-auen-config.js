@@ -95,6 +95,7 @@ async function openNodeTypeModal(id = null) {
   const attrsSection = document.getElementById('node-type-attrs-section');
   if (id != null) {
     attrsSection.classList.remove('hidden');
+    ntCurrentAttrs = [];
     _populateNtAttrTypeSelect();
     document.getElementById('nt-attr-type-select').value = '';
     document.getElementById('nt-attr-is-required').checked = false;
@@ -107,19 +108,49 @@ async function openNodeTypeModal(id = null) {
   document.getElementById('node-type-modal').classList.add('show');
 }
 
+// --- Attribute hierarchy helpers (one level: parent → children) ---
+function orderAttrsByHierarchy(items, idOf, parentOf) {
+  const ids = new Set(items.map(idOf));
+  const out = [];
+  items.filter(x => parentOf(x) == null || !ids.has(parentOf(x))).forEach(root => {
+    out.push({ item: root, isChild: parentOf(root) != null });
+    items.filter(c => parentOf(c) != null && parentOf(c) === idOf(root))
+      .forEach(c => out.push({ item: c, isChild: true }));
+  });
+  return out;
+}
+
+function attrTypeOptionHtml(at, isChild) {
+  const prefix = isChild ? '&nbsp;&nbsp;└ ' : '';
+  return `<option value="${at.id}">${prefix}${esc(at.code)} (${esc(at.dataType)})</option>`;
+}
+
+async function apiErrorMessage(res, fallback) {
+  const body = await res.json().catch(() => null);
+  const msg = body?.message;
+  if (Array.isArray(msg)) return msg.join('; ');
+  return msg || fallback;
+}
+
+let ntCurrentAttrs = [];
+
 function _populateNtAttrTypeSelect() {
   const select = document.getElementById('nt-attr-type-select');
+  const associatedIds = new Set(ntCurrentAttrs.map(a => a.attributeId));
+  const available = auenAttributeTypes.filter(at => at.parentId == null || associatedIds.has(at.parentId));
   select.innerHTML = '<option value="">— seleziona attributo —</option>' +
-    auenAttributeTypes.map(at =>
-      `<option value="${at.id}">${esc(at.code)} (${esc(at.dataType)})</option>`
-    ).join('');
+    orderAttrsByHierarchy(available, at => at.id, at => at.parentId ?? null)
+      .map(({ item, isChild }) => attrTypeOptionHtml(item, isChild))
+      .join('');
 }
 
 async function _loadNodeTypeAttrs(nodeTypeId) {
   try {
     const res = await fetch(`/api/auen/node-types/${nodeTypeId}/attributes`);
     const attrs = await res.json();
+    ntCurrentAttrs = attrs;
     renderNodeTypeAttributesList(nodeTypeId, attrs);
+    _populateNtAttrTypeSelect();
   } catch {
     showToast('Errore caricamento attributi del tipo', true);
   }
@@ -132,13 +163,14 @@ function renderNodeTypeAttributesList(nodeTypeId, attrs) {
     container.innerHTML = '<p class="muted-text attr-empty">Nessun attributo associato</p>';
     return;
   }
+  const ordered = orderAttrsByHierarchy(attrs, a => a.attributeId, a => a.attribute?.parentId ?? null);
   container.innerHTML = `
     <table class="attr-table">
       <thead><tr><th>Attributo</th><th>Data Type</th><th>Obbligatorio</th><th></th></tr></thead>
       <tbody>
-        ${attrs.map(a => `
+        ${ordered.map(({ item: a, isChild }) => `
         <tr>
-          <td>${esc(a.attribute?.code ?? `#${a.attributeId}`)}</td>
+          <td${isChild ? ' class="attr-child-label"' : ''}>${esc(a.attribute?.code ?? `#${a.attributeId}`)}</td>
           <td>${esc(a.attribute?.dataType ?? '')}</td>
           <td style="text-align:center">
             <input type="checkbox" ${a.isRequired ? 'checked' : ''}
@@ -169,7 +201,7 @@ async function addNodeTypeAttribute() {
       document.getElementById('nt-attr-is-required').checked = false;
       await _loadNodeTypeAttrs(Number(nodeTypeId));
     } else {
-      showToast('Errore aggiunta attributo', true);
+      showToast(await apiErrorMessage(res, 'Errore aggiunta attributo'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -177,10 +209,14 @@ async function addNodeTypeAttribute() {
 }
 
 async function removeNodeTypeAttribute(nodeTypeId, attributeId) {
-  if (!confirm('Rimuovere questo attributo dal tipo?')) return;
+  const children = ntCurrentAttrs.filter(a => a.attribute?.parentId === attributeId);
+  const msg = '<p>Rimuovere questo attributo dal tipo?</p>' + (children.length > 0
+    ? `<p>Verranno rimossi anche gli attributi figli associati: ${esc(children.map(a => a.attribute?.code ?? `#${a.attributeId}`).join(', '))}</p>`
+    : '');
+  if (!await khConfirm(msg, { title: 'Rimuovi attributo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true, html: true })) return;
   try {
     const res = await fetch(`/api/auen/node-types/${nodeTypeId}/attributes/${attributeId}`, { method: 'DELETE' });
-    showToast(res.ok ? 'Attributo rimosso' : 'Errore rimozione', !res.ok);
+    showToast(res.ok ? 'Attributo rimosso' : await apiErrorMessage(res, 'Errore rimozione'), !res.ok);
     if (res.ok) await _loadNodeTypeAttrs(nodeTypeId);
   } catch {
     showToast('Errore di rete', true);
@@ -194,7 +230,7 @@ async function toggleNodeTypeAttributeRequired(nodeTypeId, attributeId, isRequir
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ isRequired }),
     });
-    if (!res.ok) showToast('Errore aggiornamento', true);
+    if (!res.ok) showToast(await apiErrorMessage(res, 'Errore aggiornamento'), true);
   } catch {
     showToast('Errore di rete', true);
   }
@@ -229,7 +265,7 @@ async function handleNodeTypeSubmit(e) {
 }
 
 async function deleteNodeType(id) {
-  if (!confirm('Eliminare questo node type?')) return;
+  if (!await khConfirm('Eliminare questo node type?', { title: 'Elimina node type', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/node-types/${id}`, { method: 'DELETE' });
     showToast(res.ok ? 'Node type eliminato' : 'Errore eliminazione', !res.ok);
@@ -256,13 +292,15 @@ function renderAttributeTypes() {
   const tbody = document.querySelector('#attribute-type-table tbody');
   if (!tbody) return;
   if (auenAttributeTypes.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">Nessun attribute type</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Nessun attribute type</td></tr>';
     return;
   }
-  tbody.innerHTML = auenAttributeTypes.map(at => `
+  const ordered = orderAttrsByHierarchy(auenAttributeTypes, at => at.id, at => at.parentId ?? null);
+  tbody.innerHTML = ordered.map(({ item: at, isChild }) => `
     <tr>
       <td>${esc(at.id)}</td>
-      <td><code>${esc(at.code)}</code></td>
+      <td${isChild ? ' class="attr-child-label"' : ''}><code>${esc(at.code)}</code></td>
+      <td>${at.parentCode ? `<code>${esc(at.parentCode)}</code>` : '—'}</td>
       <td>${esc(at.description ?? '—')}</td>
       <td>${esc(at.dataType)}</td>
       <td class="actions">
@@ -287,6 +325,16 @@ function openAttributeTypeModal(id = null) {
   form.dataType.value = at?.dataType ?? '';
   if (at?.options) form.elements['options'].value = at.options;
   onAttrTypeDataTypeChange(form.dataType);
+  const parentSel = document.getElementById('at-parent-select');
+  const hasChildren = at != null && auenAttributeTypes.some(x => x.parentId === at.id);
+  parentSel.innerHTML = '<option value="">— nessuno —</option>' +
+    auenAttributeTypes
+      .filter(x => x.parentId == null && x.id !== at?.id)
+      .map(x => `<option value="${x.id}">${esc(x.code)}</option>`)
+      .join('');
+  parentSel.value = at?.parentId != null ? String(at.parentId) : '';
+  parentSel.disabled = hasChildren;
+  document.getElementById('at-parent-note').classList.toggle('hidden', !hasChildren);
   document.querySelector('#attribute-type-modal .modal-title').textContent =
     at ? 'Modifica Attribute Type' : 'Nuovo Attribute Type';
   document.getElementById('attribute-type-modal').classList.add('show');
@@ -302,6 +350,8 @@ async function handleAttributeTypeSubmit(e) {
     dataType: form.dataType.value,
     options: form.dataType.value === 'select' ? (form.elements['options']?.value || undefined) : undefined,
   };
+  const parentSel = document.getElementById('at-parent-select');
+  if (!parentSel.disabled) dto.parentId = parentSel.value ? Number(parentSel.value) : null;
   try {
     const res = await fetch(id ? `/api/auen/attribute-types/${id}` : '/api/auen/attribute-types', {
       method: id ? 'PATCH' : 'POST',
@@ -313,7 +363,7 @@ async function handleAttributeTypeSubmit(e) {
       closeModal('attribute-type-modal');
       await fetchAttributeTypes();
     } else {
-      showToast('Errore durante il salvataggio', true);
+      showToast(await apiErrorMessage(res, 'Errore durante il salvataggio'), true);
     }
   } catch {
     showToast('Errore di rete', true);
@@ -321,10 +371,10 @@ async function handleAttributeTypeSubmit(e) {
 }
 
 async function deleteAttributeType(id) {
-  if (!confirm('Eliminare questo attribute type?')) return;
+  if (!await khConfirm('Eliminare questo attribute type?', { title: 'Elimina attribute type', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/attribute-types/${id}`, { method: 'DELETE' });
-    showToast(res.ok ? 'Attribute type eliminato' : 'Errore eliminazione', !res.ok);
+    showToast(res.ok ? 'Attribute type eliminato' : await apiErrorMessage(res, 'Errore eliminazione'), !res.ok);
     if (res.ok) fetchAttributeTypes();
   } catch {
     showToast('Errore di rete', true);

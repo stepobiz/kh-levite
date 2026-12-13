@@ -9,7 +9,7 @@
 </head>
 <body>
   <nav class="topbar">
-    <div class="brand">KH Levite</div>
+    <div class="brand">KH Levite <span id="app-version" class="app-version"></span></div>
     <div class="nav">	      
       <button class="nav-btn" data-section="dashboard">Dashboard</button>
       <button class="nav-btn" data-section="user-topology">Topologia</button>
@@ -20,6 +20,7 @@
         <button class="nav-group-label">ADMIN</button>
         <div class="nav-group-items">
           <button class="nav-btn" data-section="auen-nodes">Nodi</button>
+          <button class="nav-btn" data-section="auen-node-components">Collega componenti</button>
           <button class="nav-btn" data-section="devices">Dispositivi</button>
           <button class="nav-btn" data-section="topology">Topologia</button>
           <button class="nav-btn" data-section="auen-tags">Tag</button>
@@ -270,6 +271,30 @@
       </div>
     </section>
 
+    <!-- AUTO ENGINE — COLLEGA COMPONENTI -->
+    <section id="auen-node-components" class="section">
+      <div class="toolbar">
+        <h1>Collega componenti</h1>
+        <div class="toolbar-actions">
+          <button id="nc-reload-btn" class="btn-secondary" onclick="fetchNodeComponentsData()">&#x21BB; Aggiorna</button>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;color:#1e293b">
+          <input type="checkbox" id="nc-hide-linked" checked onchange="renderNodeComponents()">
+          Nascondi nodi con componente
+        </label>
+      </div>
+      <div class="card nc-card">
+        <table id="nc-table">
+          <thead>
+            <tr><th>Nodo</th><th>Tipo</th><th>Nuovo componente</th><th>Azioni</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- TOPOLOGY -->
     <section id="topology" class="section">
       <div class="toolbar">
@@ -352,7 +377,7 @@
       <div class="card">
         <table id="attribute-type-table">
           <thead>
-            <tr><th>ID</th><th>Code</th><th>Descrizione</th><th>Data Type</th><th>Azioni</th></tr>
+            <tr><th>ID</th><th>Code</th><th>Padre</th><th>Descrizione</th><th>Data Type</th><th>Azioni</th></tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -613,6 +638,15 @@
             <label>Descrizione</label>
             <input name="description" />
           </div>
+          <div class="form-row" style="grid-column: 1 / -1">
+            <label>Attributo padre</label>
+            <select name="parentId" id="at-parent-select">
+              <option value="">— nessuno —</option>
+            </select>
+            <p id="at-parent-note" class="muted-text hidden" style="margin:4px 0 0;font-size:12px">
+              Questo attributo ha attributi figli: non può diventare figlio (un solo livello).
+            </p>
+          </div>
           <div id="at-options-row" class="form-row hidden" style="grid-column: 1 / -1">
             <label>Opzioni (JSON)</label>
             <textarea name="options" rows="3" placeholder='[{"value":"x","label":"X"}]' style="width:100%;font-family:monospace;font-size:12px"></textarea>
@@ -635,71 +669,64 @@
       </div>
       <form id="node-form">
         <input type="hidden" name="recordId" />
-        <div class="form-grid">
-          <div class="form-row">
-            <label>Tipo <span class="required">*</span></label>
-            <select name="typeId" id="node-type-select" required onchange="onNodeTypeSelectChange()">
-              <option value="">— seleziona —</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label>Parent</label>
-            <select name="parentId" id="node-parent-select">
-              <option value="">— nessuno (radice) —</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label>Code</label>
-            <input name="code" placeholder="es. caldaia" />
-          </div>
-          <div class="form-row">
-            <label>Descrizione</label>
-            <input name="description" />
-          </div>
-          <div class="form-row" style="align-items:center;gap:8px;display:flex">
-            <label style="margin:0;display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer">
-              <input type="checkbox" name="isLogical" id="node-is-logical" onchange="onIsLogicalChange()" />
-              Nodo logico
-            </label>
-          </div>
+        <!-- Tab di modifica (solo nodo esistente) -->
+        <div id="node-tabs" class="kh-tabs hidden">
+          <button type="button" class="kh-tab" data-tab="main" onclick="switchNodeTab('main')">Main</button>
+          <button type="button" class="kh-tab" data-tab="attributes" onclick="switchNodeTab('attributes')">Attributi</button>
+          <button type="button" class="kh-tab" data-tab="tags" onclick="switchNodeTab('tags')">Tag</button>
+          <button type="button" class="kh-tab" data-tab="component" id="node-tab-btn-component" onclick="switchNodeTab('component')">Componente</button>
         </div>
-        <!-- Info / attributi adattativi — visibili solo per nuovo nodo, in base al tipo selezionato -->
-        <div id="node-create-attrs-section" class="hidden">
-          <div class="attr-section-header">Attributi del tipo</div>
+        <!-- Step del wizard (solo nuovo nodo) -->
+        <div id="node-wizard-steps" class="kh-steps hidden">
+          <span class="kh-step" data-step="1">1. Info base</span>
+          <span class="kh-step" data-step="2">2. Attributi obbligatori</span>
+        </div>
+        <div class="kh-tab-panel" data-panel="main">
+          <div class="form-grid" style="grid-auto-flow: dense">
+            <div class="form-row">
+              <label>Tipo <span class="required">*</span></label>
+              <select name="typeId" id="node-type-select" required onchange="onNodeTypeSelectChange()">
+                <option value="">— seleziona —</option>
+              </select>
+            </div>
+            <div class="form-row" style="grid-column: 1 / -1">
+              <label>Parent</label>
+              <input type="hidden" name="parentId" id="node-parent-input" />
+              <div id="node-parent-picker"></div>
+            </div>
+            <div class="form-row">
+              <label>Code</label>
+              <input name="code" placeholder="es. caldaia" />
+            </div>
+            <div class="form-row">
+              <label>Descrizione</label>
+              <input name="description" />
+            </div>
+            <div class="form-row" style="align-items:center;gap:8px;display:flex">
+              <label style="margin:0;display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer">
+                <input type="checkbox" name="isLogical" id="node-is-logical" onchange="onNodeIsLogicalChange()" />
+                Nodo logico
+              </label>
+            </div>
+          </div>
+          <div id="node-create-info" class="hidden" style="margin-top:12px"></div>
+        </div>
+        <!-- Wizard step 2: attributi obbligatori del tipo scelto -->
+        <div class="kh-tab-panel hidden" data-panel="create-attrs">
+          <div class="attr-section-header">Attributi obbligatori</div>
           <div id="node-create-attrs-list"></div>
         </div>
-        <!-- Componente IoT (per categorie in_*, out_*, proxy_*; nascosto se nodo logico) -->
-        <div id="node-iot-component-section" class="hidden">
-          <div class="attr-section-header">Componente IoT</div>
-          <div class="iot-search-wrap">
-            <input type="text" id="node-iot-component-search"
-              placeholder="Cerca per nome o dispositivo…" autocomplete="off"
-              oninput="onIotComponentSearch()" onfocus="onIotComponentSearchFocus()"
-              onblur="setTimeout(()=>document.getElementById('node-iot-component-dropdown')?.classList.add('hidden'),160)" />
-            <input type="hidden" id="node-iot-component-id" />
-            <ul id="node-iot-component-dropdown" class="iot-search-dropdown hidden"></ul>
-          </div>
-        </div>
-        <div id="node-attributes-section" class="hidden">
-          <div class="attr-section-header">Attributi</div>
+        <div class="kh-tab-panel hidden" data-panel="attributes">
           <div id="node-attributes-list"></div>
           <div class="attr-add-row">
             <select id="attr-type-select" onchange="onAttrTypeChange()">
               <option value="">— seleziona attributo —</option>
             </select>
-            <input id="attr-value-input" placeholder="valore" />
-            <select id="attr-select-input" class="hidden"></select>
-            <select id="attr-node-select" class="hidden">
-              <option value="">— seleziona nodo —</option>
-            </select>
+            <div id="attr-value-input" class="attr-value-input"></div>
             <button type="button" class="btn-secondary btn-sm" onclick="addNodeAttribute()">&#xFF0B; Aggiungi</button>
           </div>
         </div>
-        <p id="node-attributes-hint" class="muted-text hidden" style="margin: 16px 0 0">
-          Salva prima il nodo per gestire attributi e tag.
-        </p>
-        <div id="node-tags-section" class="hidden">
-          <div class="attr-section-header">Tag</div>
+        <div class="kh-tab-panel hidden" data-panel="tags">
           <div id="node-tags-list"></div>
           <div class="attr-add-row" style="margin-top:4px">
             <select id="tag-node-select">
@@ -708,12 +735,23 @@
             <button type="button" class="btn-secondary btn-sm" onclick="addNodeTagFromModal()">&#xFF0B; Aggiungi</button>
           </div>
         </div>
+        <div class="kh-tab-panel hidden" data-panel="component">
+          <p class="muted-text" style="margin:0 0 8px;font-size:12px">Collegato ora: <strong id="node-component-current">—</strong></p>
+          <div class="attr-add-row">
+            <select id="node-component-select"></select>
+            <button type="button" class="btn-primary btn-sm" onclick="saveNodeComponentFromModal()">Salva</button>
+          </div>
+          <div id="node-component-error" class="form-error hidden" style="margin-top:6px"></div>
+        </div>
         <div class="modal-footer">
           <div class="modal-footer-left">
             <button id="node-delete-btn" class="btn-danger hidden" type="button" onclick="deleteNodeFromModal()">&#x1F5D1; Elimina</button>
           </div>
-          <button class="btn-secondary" type="button" onclick="closeModal('node-modal')">Annulla</button>
-          <button class="btn-primary" type="submit">Salva</button>
+          <button id="node-cancel-btn" class="btn-secondary" type="button" onclick="closeModal('node-modal')">Annulla</button>
+          <button id="node-wizard-back-btn" class="btn-secondary hidden" type="button" onclick="nodeWizardBack()">&larr; Indietro</button>
+          <button id="node-wizard-next-btn" class="btn-primary hidden" type="button" onclick="nodeWizardNext()">Avanti &rarr;</button>
+          <button id="node-apply-btn" class="btn-secondary hidden" type="button" onclick="applyNodeFromModal()">Applica</button>
+          <button id="node-submit-btn" class="btn-primary" type="submit">Salva</button>
         </div>
       </form>
     </div>
@@ -838,6 +876,38 @@
     </div>
   </div>
 
+  <!-- MODAL SCELTA NODO (khNodePicker) -->
+  <div id="kh-np-modal" class="modal-backdrop kh-np-modal-backdrop">
+    <div class="modal kh-np-modal" role="dialog" aria-modal="true" aria-labelledby="kh-np-modal-title">
+      <div class="modal-header">
+        <span class="modal-title" id="kh-np-modal-title">Scegli nodo</span>
+        <button class="btn-ghost" type="button" data-np-action="cancel">&#x2716;</button>
+      </div>
+      <input type="search" class="kh-np-search" placeholder="Cerca per code, descrizione o id…" autocomplete="off" />
+      <div class="kh-np-list"></div>
+      <p class="muted-text kh-np-hint">Doppio clic su un nodo per sceglierlo · Invio sceglie il nodo evidenziato o il primo risultato · Esc annulla</p>
+      <div class="modal-footer">
+        <button class="btn-secondary" type="button" data-np-action="cancel">Annulla</button>
+        <button class="btn-primary" type="button" data-np-action="ok">Seleziona</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CONFERMA (khConfirm) -->
+  <div id="kh-confirm-modal" class="modal-backdrop kh-confirm-backdrop">
+    <div class="modal kh-confirm" role="alertdialog" aria-modal="true" aria-labelledby="kh-confirm-title" aria-describedby="kh-confirm-message">
+      <div class="modal-header">
+        <span class="modal-title" id="kh-confirm-title">Conferma</span>
+        <button class="btn-ghost" type="button" onclick="_khConfirmFinish(false)">&#x2716;</button>
+      </div>
+      <div id="kh-confirm-message" class="kh-confirm-message"></div>
+      <div class="modal-footer">
+        <button id="kh-confirm-cancel" class="btn-secondary" type="button" onclick="_khConfirmFinish(false)">Annulla</button>
+        <button id="kh-confirm-ok" class="btn-primary" type="button" onclick="_khConfirmFinish(true)">OK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Live panel button -->
   <div id="realtime-fab" onclick="toggleRealtimePanel()" title="Pannello live">
     <span id="realtime-dot" class="realtime-dot" title="Live: disconnesso"></span>
@@ -858,9 +928,12 @@
   <script src="/js/kh-state.js"></script>
   <script src="/js/kh-utils.js"></script>
   <script src="/js/kh-iot.js"></script>
+  <script src="/js/kh-node-picker.js"></script>
+  <script src="/js/kh-attr-input.js"></script>
   <script src="/js/kh-auen-config.js"></script>
   <script src="/js/kh-auen-nodes.js"></script>
   <script src="/js/kh-auen-tags.js"></script>
+  <script src="/js/kh-auen-node-components.js"></script>
   <script src="/js/kh-topology.js"></script>
   <script src="/js/kh-cfg.js"></script>
   <script src="/js/kh-realtime.js"></script>

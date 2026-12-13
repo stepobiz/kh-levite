@@ -107,7 +107,7 @@ Nessuna dipendenza circolare. `infra` è pura infrastruttura trasversale.
 | Modulo | Esporta |
 |---|---|
 | `AutoEngineModule` | `NodeBusiness` |
-| `IotModule` | `DeviceComponentBusiness`, `TelemetryLogBusiness` |
+| `IotModule` | `DeviceComponentBusiness`, `TelemetryLogBusiness`, `DeviceDeletionProcessBusiness` |
 | `InfraModule` | `ProcessLogBusiness`, `ConfigurationBusiness` |
 
 ---

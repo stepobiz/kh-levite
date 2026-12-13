@@ -31,9 +31,40 @@ function closeModal(id) {
   if (id === 'node-modal') {
     cloningFromNodeId = null;
     document.getElementById('node-type-select').disabled = false;
-    document.getElementById('node-parent-select').disabled = false;
   }
 }
+
+// --- Confirm dialog (app-styled replacement for window.confirm) ---
+// message is plain text unless opts.html is true: in that case the caller must escape dynamic parts with esc().
+let _khConfirmResolve = null;
+
+function khConfirm(message, opts = {}) {
+  const { okLabel = 'OK', cancelLabel = 'Annulla', title = 'Conferma', danger = false, html = false } = opts;
+  if (_khConfirmResolve) _khConfirmFinish(false);
+  const modal = document.getElementById('kh-confirm-modal');
+  document.getElementById('kh-confirm-title').textContent = title;
+  const msgEl = document.getElementById('kh-confirm-message');
+  if (html) msgEl.innerHTML = message;
+  else msgEl.textContent = message;
+  const okBtn = document.getElementById('kh-confirm-ok');
+  okBtn.textContent = okLabel;
+  okBtn.className = danger ? 'btn-danger' : 'btn-primary';
+  document.getElementById('kh-confirm-cancel').textContent = cancelLabel;
+  modal.classList.add('show');
+  okBtn.focus();
+  return new Promise(resolve => { _khConfirmResolve = resolve; });
+}
+
+function _khConfirmFinish(result) {
+  document.getElementById('kh-confirm-modal').classList.remove('show');
+  const resolve = _khConfirmResolve;
+  _khConfirmResolve = null;
+  if (resolve) resolve(result);
+}
+
+document.addEventListener('keydown', e => {
+  if (_khConfirmResolve && e.key === 'Escape') _khConfirmFinish(false);
+});
 
 // --- Value display helper (KL-37, KL-39) ---
 function formatNodeValue(value, valueType) {

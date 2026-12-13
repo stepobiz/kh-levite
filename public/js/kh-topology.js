@@ -138,7 +138,8 @@ function _fmtTopoTs(iso) {
 
 async function deleteTopoNode(nodeId) {
   const node = auenNodes.find(n => n.id === nodeId);
-  if (!confirm(`Eliminare il nodo "${node?.code ?? '#' + nodeId}" e tutti i suoi figli?`)) return;
+  if (!await khConfirm(`Eliminare il nodo "${node?.code ?? '#' + nodeId}" e tutti i suoi figli?`,
+    { title: 'Elimina nodo', okLabel: 'Elimina', cancelLabel: 'Annulla', danger: true })) return;
   try {
     const res = await fetch(`/api/auen/nodes/${nodeId}`, { method: 'DELETE' });
     if (res.ok) {

@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 
-const DEVICE_INCLUDE = { params: true } as const;
+const DEVICE_INCLUDE = {
+  params: true,
+  components: { include: { auenNodes: { select: { id: true, code: true, description: true } } } },
+} as const;
 
 @Injectable()
 export class DeviceRepository {

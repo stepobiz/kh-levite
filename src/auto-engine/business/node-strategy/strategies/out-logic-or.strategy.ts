@@ -1,4 +1,5 @@
 import { AuenNodeWithAttributes, LogicEngineContext, NodeStrategy } from '../node-strategy.interface';
+import { actualAfterDelay, referenceValue } from '../delay-from-child.helper';
 
 export class OutLogicOrStrategy implements NodeStrategy {
   async calculateDesired(node: AuenNodeWithAttributes, context: LogicEngineContext): Promise<string> {
@@ -8,13 +9,7 @@ export class OutLogicOrStrategy implements NodeStrategy {
   }
 
   updateActual(node: AuenNodeWithAttributes): string | undefined {
-    const delayAttr = node.attributes.find(a => a.attribute.code === 'delay_from_child');
-    if (delayAttr && node.desiredValueUpdatedAt) {
-      const waitMs = parseInt(delayAttr.value, 10) * 1000;
-      const elapsed = Date.now() - new Date(node.desiredValueUpdatedAt).getTime();
-      if (elapsed < waitMs) return undefined;
-    }
-    return node.desiredValue;
+    return actualAfterDelay(node);
   }
 
   syncHardware(): 'WRITE' {
@@ -41,11 +36,12 @@ function _childContributes(
   parent: AuenNodeWithAttributes,
   allNodes: AuenNodeWithAttributes[],
 ): boolean {
+  const value = referenceValue(parent, child);
   const vt = _getEffectiveValueType(child, allNodes);
   if (vt === 'thermal') {
     const trigger = parent.attributes.find(a => a.attribute.code === 'thermal_trigger')?.value;
-    if (trigger) return child.actualValue === trigger;
-    return child.actualValue !== 'off' && child.actualValue != null;
+    if (trigger) return value === trigger;
+    return value !== 'off' && value != null;
   }
-  return child.actualValue === '1';
+  return value === '1';
 }
