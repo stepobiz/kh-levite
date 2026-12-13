@@ -15,7 +15,7 @@ La versione è letta a runtime da `package.json` (risalendo le cartelle dal file
 | GET | `/api/cfg/sections` | — | Elenco sezioni con le relative configurazioni |
 | POST | `/api/cfg/sections` | `SectionDto` | Crea una sezione |
 | PATCH | `/api/cfg/sections/:id` | `SectionDto` | Aggiorna una sezione |
-| DELETE | `/api/cfg/sections/:id` | — | Elimina una sezione |
+| DELETE | `/api/cfg/sections/:id` | — | Elimina una sezione; le configurazioni collegate non vengono cancellate ma scollegate (`sectionId` → `null`) |
 
 Errori:
 
@@ -34,6 +34,7 @@ Errori:
 
 Errori:
 
+- `400` — `Section <id> not found`: POST o PATCH con `sectionId` valorizzato che non corrisponde a nessuna sezione (`sectionId` assente o `null` non viene verificato).
 - `400` — `code is required for creation` e validazioni su `options` / `pattern` / `valText` per i tipi `select` e `json`.
 - `404` — `Configuration <code> not found` (GET, PATCH, DELETE su code inesistente).
 - `409` — `Configuration with code "<code>" already exists`: POST con un `code` già esistente.

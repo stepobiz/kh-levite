@@ -1,10 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigurationRepository } from './configuration.repository';
+import { SectionRepository } from './section.repository';
 import { ConfigurationDto } from '../../dto/configuration.dto';
 
 @Injectable()
 export class ConfigurationBusiness {
-  constructor(private readonly repository: ConfigurationRepository) {}
+  constructor(
+    private readonly repository: ConfigurationRepository,
+    private readonly sectionRepository: SectionRepository,
+  ) {}
 
   findAll(sectionId?: number) {
     return this.repository.findAll(sectionId);
@@ -21,6 +25,7 @@ export class ConfigurationBusiness {
     if (await this.repository.findByCode(dto.code)) {
       throw new ConflictException(`Configuration with code "${dto.code}" already exists`);
     }
+    await this._assertSectionExists(dto.sectionId);
     this._assertSelectValid(dto);
     this._assertJsonValid(dto);
     return this.repository.create({
@@ -40,6 +45,7 @@ export class ConfigurationBusiness {
 
   async update(code: string, dto: ConfigurationDto) {
     await this.findByCode(code);
+    await this._assertSectionExists(dto.sectionId);
     this._assertSelectValid(dto);
     this._assertJsonValid(dto);
     return this.repository.update(code, {
@@ -62,6 +68,13 @@ export class ConfigurationBusiness {
   async delete(code: string) {
     await this.findByCode(code);
     return this.repository.delete(code);
+  }
+
+  private async _assertSectionExists(sectionId: number | null | undefined) {
+    if (sectionId == null) return;
+    if (!(await this.sectionRepository.findById(sectionId))) {
+      throw new BadRequestException(`Section ${sectionId} not found`);
+    }
   }
 
   private _assertSelectValid(dto: ConfigurationDto): void {
